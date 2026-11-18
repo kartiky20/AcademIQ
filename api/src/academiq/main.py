@@ -111,6 +111,37 @@ def update_settings(body: Settings) -> dict:
         return {"ok": True}
 
 
+@app.get("/api/materials")
+def materials(course: str | None = None) -> list[dict]:
+    with db.tx() as c:
+        q = ("select m.*, s.url as source_url, s.subject as source_subject, s.sent_at as source_date, s.sender as source_sender "
+             "from material m join source s on s.id = m.source_id where (? is null or m.course_code = ?) order by m.course_code, "
+             "cast(m.session as integer), m.title")
+        return [dict(r) for r in c.execute(q, (course, course))]
+
+
+@app.get("/api/derived")
+def derived_list(course: str | None = None) -> list[dict]:
+    with db.tx() as c:
+        return [
+            dict(r)
+            for r in c.execute(
+                "select id, course_code, kind, title, generated_by, created_at from derived "
+                "where (? is null or course_code = ?) order by created_at desc",
+                (course, course),
+            )
+        ]
+
+
+@app.get("/api/derived/{did}")
+def derived_get(did: int) -> dict:
+    with db.tx() as c:
+        r = c.execute("select * from derived where id = ?", (did,)).fetchone()
+        if not r:
+            raise HTTPException(404, "not found")
+        return dict(r)
+
+
 @app.get("/api/sources")
 def sources() -> list[dict]:
     with db.tx() as c:

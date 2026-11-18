@@ -3,7 +3,15 @@ name = "academiq-api"
 version = "0.1.0"
 description = "AcademIQ: personal academic decision support (local, single user)"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115", "uvicorn>=0.32", "sqlalchemy>=2.0", "pydantic>=2.9"]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "sqlalchemy>=2.0",
+    "pydantic>=2.9",
+    "python-pptx>=1.0.2",
+    "pypdf>=7.1.1",
+    "olefile>=0.47",
+]
 
 [project.scripts]
 academiq-api = "academiq.main:run"

@@ -103,3 +103,23 @@ input[type=number] { width: 80px; background: var(--panel-2); border: 1px solid 
   .today { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.doc .body { padding: 22px 28px; max-width: 920px; }
+.doc h2.md-h1 { font-size: 22px; margin: 0 0 10px; }
+.doc h3.md-h2 { font-size: 17px; margin: 26px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.doc h4.md-h3 { font-size: 14.5px; margin: 18px 0 6px; color: var(--accent); }
+.doc h5.md-h4 { font-size: 13.5px; margin: 14px 0 4px; }
+.doc p, .doc li { line-height: 1.6; }
+.doc ul, .doc ol { padding-left: 20px; margin: 6px 0; }
+.doc li { margin: 3px 0; }
+.doc blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 6px; }
+.doc code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); padding: 1px 4px; border-radius: 4px; }
+.doc hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+.md-table { margin: 8px 0; }
+.md-table td, .md-table th { font-size: 12.5px; }
+.cite { font-family: var(--mono); font-size: 11px; color: var(--accent); white-space: nowrap; }
+a.chip:hover { text-decoration: none; border-color: var(--accent); }
+@media (max-width: 720px) { .doc .body { padding: 16px; } }
+
+.row a.chip { white-space: normal; }
+.doc { min-width: 0; overflow-wrap: anywhere; }

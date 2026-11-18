@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AcademIQ</title>
+  <meta name="color-scheme" content="dark light" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="side" id="side">
+      <a class="brand" href="#/"><span class="logo">A</span><span>Academ<b>IQ</b></span></a>
+      <nav id="nav"></nav>
+      <p class="side-foot">Local · read-only on your email &amp; Drive.<br />Nothing is sent or edited without your approval.</p>
+    </aside>
+    <div class="main">
+      <header class="top">
+        <button class="menu" id="menu" aria-label="Menu">☰</button>
+        <div id="countdown" class="countdown"></div>
+        <div class="top-right">
+          <span class="today" id="today"></span>
+          <button class="theme" id="theme" aria-label="Toggle theme">◐</button>
+        </div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

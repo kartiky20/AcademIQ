@@ -1,0 +1,169 @@
+"""SQLite store (single user, local). Source facts and AI/derived content live in separate tables."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+DB_PATH = Path(os.environ.get("ACADEMIQ_DB", Path(__file__).resolve().parents[3] / "data" / "academiq.db"))
+
+SCHEMA = """
+pragma foreign_keys = on;
+
+create table if not exists source (
+  id          text primary key,              -- e.g. gmail:<message id>, drive:<file id>, manual:<uuid>
+  kind        text not null check (kind in ('email','drive','manual','derived')),
+  url         text,
+  sender      text,
+  subject     text,                           -- email subject or file title
+  sent_at     text,                           -- ISO timestamp of the email / file modification
+  note        text,
+  ingested_at text not null default (datetime('now'))
+);
+
+create table if not exists course (
+  code          text primary key,
+  name          text not null,
+  credits       real,
+  term          text not null,
+  faculty       text,
+  exam_at       text,                         -- ISO local datetime (IST)
+  exam_end      text,
+  exam_mode     text check (exam_mode in ('open_book','closed_book') or exam_mode is null),
+  exam_venue    text,
+  exam_notes    text,
+  credits_source text references source(id),
+  exam_source   text references source(id),
+  outline_source text references source(id)
+);
+
+create table if not exists component (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  name        text not null,
+  weight      real not null check (weight >= 0 and weight <= 100),
+  best_of     integer,
+  is_end_term integer not null default 0,
+  deduction   real not null default 0,
+  status      text not null check (status in ('confirmed','conflict','estimated','missing')),
+  source_id   text references source(id),
+  note        text,
+  sort        integer not null default 0
+);
+
+create table if not exists item (
+  id           integer primary key,
+  component_id integer not null references component(id) on delete cascade,
+  name         text not null,
+  out_of       real not null check (out_of > 0),
+  obtained     real check (obtained is null or obtained >= 0),
+  status       text not null check (status in ('known','pending','held_unknown')),
+  estimate_pct real check (estimate_pct is null or (estimate_pct between 0 and 100)),
+  due_at       text,
+  source_id    text references source(id),
+  updated_at   text not null default (datetime('now')),
+  check (status <> 'known' or obtained is not null),
+  check (obtained is null or obtained <= out_of)
+);
+
+create table if not exists conflict (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  topic       text not null,
+  used_source text references source(id),
+  other_source text references source(id),
+  resolution  text not null
+);
+
+create table if not exists prep (
+  course_code text primary key references course(code) on delete cascade,
+  prep_level  real not null default 0.3 check (prep_level between 0 and 1),
+  difficulty  real not null default 1.0 check (difficulty between 0.5 and 1.5),
+  updated_at  text not null default (datetime('now'))
+);
+
+create table if not exists setting (key text primary key, value text not null);
+
+create table if not exists grade_band (
+  letter    text primary key,
+  points    real not null,
+  min_pct   real,
+  status    text not null check (status in ('confirmed','estimated','unknown')),
+  source_id text references source(id)
+);
+
+create table if not exists term_result (
+  term        text not null,
+  course_code text not null,
+  credits     real not null check (credits > 0),
+  points      real,
+  source_id   text references source(id),
+  primary key (term, course_code)
+);
+
+create table if not exists material (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  title       text not null,
+  kind        text not null,                  -- slides | reading | case | outline | other
+  session     text,
+  source_id   text not null references source(id),
+  pages       integer,
+  status      text not null check (status in ('listed','extracted','inaccessible','skipped')),
+  status_note text,
+  content_sha text,
+  unique (course_code, source_id, title)
+);
+
+create table if not exists derived (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  kind        text not null,                  -- notes | questions | case_brief | topic_map
+  title       text not null,
+  body_md     text not null,
+  cites       text not null,                  -- JSON list of material ids / page refs used
+  generated_by text not null,                 -- model or 'manual'
+  created_at  text not null default (datetime('now'))
+);
+
+create table if not exists audit_log (
+  id     integer primary key,
+  at     text not null default (datetime('now')),
+  actor  text not null,
+  action text not null,
+  detail text
+);
+"""
+
+
+def connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("pragma foreign_keys = on")
+    return conn
+
+
+@contextmanager
+def tx() -> Iterator[sqlite3.Connection]:
+    conn = connect()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init() -> None:
+    with tx() as c:
+        c.executescript(SCHEMA)
+
+
+def audit(c: sqlite3.Connection, actor: str, action: str, detail: str = "") -> None:
+    c.execute("insert into audit_log (actor, action, detail) values (?,?,?)", (actor, action, detail))

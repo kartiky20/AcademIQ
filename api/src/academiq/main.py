@@ -142,6 +142,59 @@ def derived_get(did: int) -> dict:
         return dict(r)
 
 
+class Review(BaseModel):
+    idx: int = Field(ge=0)
+    grade: str
+
+
+@app.get("/api/prep/{code}/flashcards")
+def flashcards(code: str) -> dict:
+    from academiq.prep import state
+
+    with db.tx() as c:
+        return state(c, code)
+
+
+@app.post("/api/prep/{code}/review")
+def flashcard_review(code: str, body: Review) -> dict:
+    from academiq.prep import review, sync_prep_level
+
+    with db.tx() as c:
+        try:
+            out = review(c, code, body.idx, body.grade)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        out["prepLevel"] = sync_prep_level(c, code)
+        return out
+
+
+class Attempt(BaseModel):
+    kind: str = Field(pattern="^(mock|numerical)$")
+    startedAt: str
+    minutes: float | None = Field(default=None, ge=0, le=600)
+    scorePct: float | None = Field(default=None, ge=0, le=100)
+    detail: str | None = Field(default=None, max_length=20000)
+
+
+@app.post("/api/prep/{code}/attempts")
+def add_attempt(code: str, body: Attempt) -> dict:
+    from academiq.prep import sync_prep_level
+
+    with db.tx() as c:
+        c.execute(
+            "insert into mock_attempt (course_code, kind, started_at, minutes, score_pct, detail) values (?,?,?,?,?,?)",
+            (code, body.kind, body.startedAt, body.minutes, body.scorePct, body.detail),
+        )
+        db.audit(c, "student", "attempt.add", f"{code} {body.kind} {body.scorePct}")
+        return {"ok": True, "prepLevel": sync_prep_level(c, code)}
+
+
+@app.get("/api/prep/{code}/attempts")
+def list_attempts(code: str) -> list[dict]:
+    with db.tx() as c:
+        return [dict(r) for r in c.execute("select * from mock_attempt where course_code = ? order by started_at desc", (code,))]
+
+
 @app.get("/api/sources")
 def sources() -> list[dict]:
     with db.tx() as c:

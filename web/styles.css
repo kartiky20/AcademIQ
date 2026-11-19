@@ -123,3 +123,13 @@ a.chip:hover { text-decoration: none; border-color: var(--accent); }
 
 .row a.chip { white-space: normal; }
 .doc { min-width: 0; overflow-wrap: anywhere; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs a { padding: 8px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs a.on { color: var(--ink); border-color: var(--accent); }
+.tabs a:hover { text-decoration: none; color: var(--ink); }
+.flash .body { padding: 28px; }
+.fq { font-size: 18px; font-weight: 500; margin: 10px 0 18px; line-height: 1.45; }
+.fa { font-size: 15px; padding: 14px 16px; border-radius: 10px; background: var(--accent-soft); margin-bottom: 16px; line-height: 1.55; }
+
+nav.tabs { flex-direction: row; flex: none; gap: 4px; }

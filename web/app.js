@@ -10,6 +10,7 @@ const api = async (path, opts = {}) => {
 
 const NAV = [
   ["Today", [["#/", "Academic Command Center"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
+  ["Exam Prep", [["#/exam/MK-211", "IMC · closed book · 25 Nov"], ["#/exam/EC-235", "ECS · open book · 23 Nov"]]],
   ["Grades", [["#/cgpa", "CGPA Intelligence"], ["#/courses", "Course Analytics"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
   ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"], ["#/mocks", "Mock Examination Centre", "soon"]]],
   ["Data", [["#/sources", "Sources & audit"]]],
@@ -266,7 +267,7 @@ function courseDetail(c) {
 async function route() {
   renderNav();
   $("#side").classList.remove("open");
-  const [, name = "", arg] = (location.hash || "#/").split("/");
+  const parts = (location.hash || "#/").split("/"); const name = parts[1] || ""; const arg = parts.slice(2).join("/");
   try {
     if (!D) await load();
     header();
@@ -294,3 +295,164 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("input", (e) => { if (e.target.dataset.prep) $(`#pv-${e.target.dataset.prep}`).textContent = e.target.value + "%"; });
 route();
+
+// ── Exam Prep hub (per course) ───────────────────────────────────────────────
+const MOCK = {
+  "MK-211": {
+    minutes: 90,
+    sections: [
+      { title: "Section A: short answers (answer any 4 · 5 marks each)", items: [
+        ["Distinguish marketing objectives from communication objectives. Why are communication objectives not applicable to sales promotions?", "Marketing objectives = volumes, revenue, share, annual, in currency; communication objectives = awareness → knowledge → attitude → preference → intention, with lagged effects. SP, personal selling, DM are judged on direct sales/response, so communication objectives don't apply [05·4–5]."],
+        ["Explain the FCB grid with one Indian example per quadrant and what it implies for creative.", "High think (informative: insurance; long copy, facts) · High feel (affective: perfume; imagery, ESP) · Low think (habit: insect repellent; reminder, SP, POP) · Low feel (self-satisfaction: greeting cards, snacks; attention-getting, impulse) [02·19; 04·17]."],
+        ["Reach vs OTS: when would you prioritise each? Illustrate with a launch and a mature FMCG brand.", "Reach for launches, category expansion, infrequent purchase, strong franchise; OTS for intense competition, weak loyalty, frequent purchase, complex story [13·16–17]; Krugman 3 exposures [13·19]; fixed-budget trade-off [13·21]."],
+        ["Why is packaging called the 'best owned media'? List the packaging concept checklist.", "Direct at shopping, no intermediary, can't be switched off, >50% of decisions at POP, goes home [17·5–10]; checklist: role, info, visibility, size, convenience, materials, design, aesthetics [17·11]."],
+        ["The 3 Rs of influencer selection, and why follower counts mislead.", "Reach, relevance, resonance [15b·18–21]; evaluation moving to uplift, conversions, CAC/AOV/ROI [15b·39, 43]; nano engagement 8–15% vs micro 3–6% [15b·34]."],
+        ["Advertising vs sales promotion: four contrasts.", "Ad = reasons to prefer, slow, builds loyalty, gradual decay; SP = immediate, rarely builds loyalty in mature markets, deal-prone, weak residual [16·5–6]."],
+      ] },
+      { title: "Section B: application (answer any 2 · 20 marks each)", items: [
+        ["A premium millet-snack brand launches in six metros with ₹5 crore. Draft its communication strategy using the 7-step planning framework.", "Situation (category growth, health trend, competition audit) → marketing objectives (trial, distribution) → communication tasks (key fact, SMART objectives: awareness 50%, trial 15%) → creative (ESP + benefit positioning; vivid demonstration) → media (reach-led launch, digital micro-targeting, OOH near offices, pulsing) → other (sampling, POP, packaging, micro-influencers, launch PR) → evaluation (pre-test concepts, post-test recall/trial, coupon redemption) [06; 13·16; 16·11; 17·6; 22·3]."],
+        ["'Sales promotions build sales, not brands.' Critically discuss with tools, risks and the course's tips.", "Contrasts [16·5–6]; growth drivers [16·7]; tool-by-tool image effects (price-off vs bonus pack vs sampling) [16·11–16]; loyalty programmes as exception [16·19–20]; not all customers equal [16·10]; tips: add-on vs pile-on, credibility, support ads [16·23–24]."],
+        ["A food brand faces a viral contamination video. Design the crisis response and recovery measurement.", "Spot the spark, respond fast, apologise/clarify, assertive not defensive, top management visible, loyal advocates [15·2–3]; MPR tools: releases, conferences, exclusives [22·8]; corporate advertising for trust [22·12]; examples Tylenol, Cadbury [22·16]; measure positive/negative ratio and perception change [22·9]."],
+      ] },
+      { title: "Section C: numerical (compulsory · 20 marks)", items: [
+        ["A ₹40-lakh campaign uses daily X (₹24 lakh, reaches 30 lakh of a 60-lakh target) and channel Y (₹16 lakh, reaches 25 lakh); 10 lakh are reached by both. Average OTS among those reached is 3.2. (a) Unduplicated reach (number and %). (b) GRPs. (c) CPT of each vehicle and of the plan. (d) Is effective reach adequate for a 10% share goal? Recommend.",
+         "(a) 30 + 25 − 10 = 45 lakh = 75%. (b) 75 × 3.2 = 240 GRPs. (c) X = 24,00,000 ÷ 3,000 = ₹800 per thousand; Y = 16,00,000 ÷ 2,500 = ₹640; plan = 40,00,000 ÷ 4,500 ≈ ₹889 per thousand unduplicated. (d) The ladder needs 70–80% effective reach at effective frequency (≥3 exposures, Krugman); 75% reach at an average of 3.2 OTS is borderline, because many of those reached see it fewer than 3 times. Shift budget toward OTS on the cheaper vehicle Y, or pulse [13·6, 19–21]."],
+      ] },
+    ],
+  },
+  "EC-235": {
+    minutes: 90,
+    sections: [
+      { title: "Answer all 4 caselets (open book, AI allowed · ~20 min each)", items: [
+        ["Activist targeting: two detergent firms, one with a voluntary take-back scheme; an NGO campaign on plastics. Who gets targeted and why?", "Baron 3 markets; κ>0 → morally managed firm is the softer target; κ=0 → weaker reputation targeted; activist quality picks tougher targets; race to the top [S7·15–28]."],
+        ["A paint company launches zero-VOC paint at +15%. Will differentiation work?", "Reinhardt: WTP (private health benefit), credible information (third-party label), barriers to imitation; Conrad equilibria; policy levers [S14a; S15]."],
+        ["A pollution board chooses between a standard and a fee for a textile cluster with threshold damage.", "MEC steep / MCA flat → standard; permits, liability, Coase limits; firm signalling; India compliance evidence [S13·7–26]."],
+        ["A fund plans to buy the top 10% ESG-rated firms. Advise.", "Rating divergence; processes vs outcomes; KLD strengths don't predict outcomes; poor ratings trigger improvement → engagement [S12; S18]."],
+      ] },
+    ],
+  },
+};
+
+const RUBRIC = [["Concepts", 20], ["Accuracy", 15], ["Completeness", 15], ["Application", 20], ["Structure", 10], ["Examples", 10], ["Relevance", 10]];
+
+function drill() {
+  const r = (a, b, step = 1) => Math.round((a + Math.random() * (b - a)) / step) * step;
+  const kinds = [
+    () => { const U = r(40, 120, 5), A = r(15, 40), B = r(10, 30), D = r(3, Math.min(A, B) - 2);
+      return { q: `Target universe ${U} lakh. Vehicle A reaches ${A} lakh, vehicle B ${B} lakh; ${D} lakh are reached by both. Unduplicated reach as a % of the universe?`, ans: ((A + B - D) / U) * 100, unit: "%", sol: `(${A} + ${B} − ${D}) ÷ ${U} × 100 = ${(((A + B - D) / U) * 100).toFixed(1)}% [13·6]` }; },
+    () => { const R = r(40, 85), F = r(2, 6, 0.1); return { q: `A plan reaches ${R}% of the target with an average OTS of ${F.toFixed(1)}. GRPs?`, ans: R * F, unit: "GRPs", sol: `${R} × ${F.toFixed(1)} = ${(R * F).toFixed(1)} GRPs` }; },
+    () => { const C = r(2, 20, 0.5), Aud = r(5, 60); return { q: `A vehicle costs ₹${C} lakh and reaches ${Aud} lakh target prospects. Cost per thousand (₹)?`, ans: (C * 1e5) / (Aud * 100), unit: "₹", sol: `₹${C} lakh ÷ (${Aud} lakh ÷ 1,000) = ₹${((C * 1e5) / (Aud * 100)).toFixed(1)} per thousand [10·10]` }; },
+    () => { const N = r(5, 20), V = r(10, 40, 5), red = r(15, 30), h = r(1, 3), fx = r(1, 5);
+      const tot = N * 1e5 * red / 100 * (V + h) + fx * 1e5; return { q: `${N} lakh coupons of ₹${V}, ${red}% redemption, ₹${h} handling per redeemed coupon, ₹${fx} lakh fixed print/distribution cost. Total cost in ₹ lakh?`, ans: tot / 1e5, unit: "₹ lakh", sol: `Redeemed = ${N} × ${red}% = ${(N * red / 100).toFixed(2)} lakh; cost = redeemed × (₹${V} + ₹${h}) + ₹${fx} lakh = ₹${(tot / 1e5).toFixed(2)} lakh [16·11]` }; },
+    () => { const m = r(1000, 6000, 100), ret = r(60, 90) / 100, i = r(8, 15) / 100; const v = m * ret / (1 + i - ret);
+      return { q: `Annual margin ₹${m}, retention ${(ret * 100).toFixed(0)}%, discount rate ${(i * 100).toFixed(0)}%. CLV (perpetuity form, ₹)?`, ans: v, unit: "₹", sol: `CLV ≈ m·r ÷ (1 + i − r) = ${m} × ${ret} ÷ ${(1 + i - ret).toFixed(2)} = ₹${v.toFixed(0)} [20·25]` }; },
+    () => { const S = r(50, 400, 10), p = r(1, 4) / 100; return { q: `${S} thousand monthly searches. Moving from rank #2 (17.5% CTR) to #1 (28% CTR) with a ${(p * 100).toFixed(0)}% conversion rate: extra orders per month?`, ans: S * 1000 * (0.28 - 0.175) * p, unit: "orders", sol: `${S}k × (28% − 17.5%) × ${(p * 100).toFixed(0)}% = ${(S * 1000 * 0.105 * p).toFixed(0)} [14·17]` }; },
+    () => { const f = r(2, 9) * 1000, e = r(6, 15), cost = r(8, 14) * 1000, n = r(10, 50); return { q: `${n} nano influencers, avg ${f.toLocaleString("en-IN")} followers, ${e}% engagement, ₹${cost.toLocaleString("en-IN")} per post. Cost per engagement (₹)?`, ans: cost / (f * e / 100), unit: "₹", sol: `Engagements per post = ${f} × ${e}% = ${(f * e / 100).toFixed(0)}; cost/engagement = ${cost} ÷ ${(f * e / 100).toFixed(0)} = ₹${(cost / (f * e / 100)).toFixed(2)} [15b·34]` }; },
+  ];
+  return kinds[Math.floor(Math.random() * kinds.length)]();
+}
+
+let CARD = null, SHOW = false, DRILL = null, DRILLSTAT = { n: 0, right: 0 }, MOCKRUN = null;
+
+views.exam = async (arg) => {
+  const [code = "MK-211", tab = "overview"] = (arg || "MK-211").split("/");
+  const c = D.courses.find((x) => x.code === code);
+  if (!c) return `<div class="callout">Unknown course.</div>`;
+  const tabs = [["overview", "Overview"], ["notes", "Notes"], ...(code === "MK-211" ? [["flashcards", "Flashcards"], ["drills", "Numerical drills"]] : []), ["mock", "Timed mock"]];
+  const head = `<h1>${esc(code)} · ${esc(c.name)}: Exam Prep</h1>
+    <p class="sub">${c.exam.mode === "closed_book" ? "Closed book: everything here is built for recall." : "Open book with AI allowed: built for speed in choosing and applying frameworks."} End-term ${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}${c.exam.notes ? ` · ${esc(c.exam.notes)}` : ""}.</p>
+    <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/exam/${esc(code)}/${k}" class="${k === tab ? "on" : ""}">${esc(l)}</a>`).join("")}</nav><div class="spacer"></div>`;
+  const docs = (await api("/api/derived")).filter((d) => d.course_code === code);
+  if (tab === "notes") {
+    const kit = docs.find((d) => d.kind === "exam_kit");
+    if (!kit) return head + `<div class="panel empty">No notes yet.</div>`;
+    const doc = await api(`/api/derived/${kit.id}`);
+    return head + `<div class="callout info">AI-generated by ${esc(doc.generated_by)} from your slides; citations point to the deck and slide. Verify anything important.</div><div class="spacer"></div><article class="panel doc"><div class="body">${md(doc.body_md)}</div></article>`;
+  }
+  if (tab === "flashcards") {
+    const s = await api(`/api/prep/${code}/flashcards`);
+    if (!CARD || !s.due.includes(CARD)) { CARD = s.due[Math.floor(Math.random() * s.due.length)] ?? null; SHOW = false; }
+    const card = s.cards.find((x) => x.idx === CARD);
+    return head + `<div class="grid g4">
+        <div class="panel kpi"><div class="label">Mastered</div><div class="value num">${Math.round(s.mastery * 100)}%</div><div class="hint">cards in box 4–5</div></div>
+        <div class="panel kpi"><div class="label">Seen</div><div class="value num">${Math.round(s.seen * 100)}%</div><div class="hint">of ${s.cards.length} cards</div></div>
+        <div class="panel kpi"><div class="label">Due now</div><div class="value num">${s.due.length}</div><div class="hint">spaced repetition</div></div>
+        <div class="panel kpi"><div class="label">Prep level</div><div class="value num">${Math.round(s.derivedPrep * 100)}%</div><div class="hint">feeds your study plan</div></div>
+      </div><div class="spacer"></div>
+      ${card ? `<div class="panel flash"><div class="body">
+        <div class="small muted">${esc(card.t)} · box ${card.box} · source [${esc(card.c)}]</div>
+        <div class="fq">${esc(card.q)}</div>
+        ${SHOW ? `<div class="fa">${esc(card.a)}</div><div class="row"><button data-grade="again">Again (forgot)</button><button data-grade="good" class="primary">Good</button><button data-grade="easy">Easy</button></div>`
+               : `<button class="primary" id="reveal">Show answer (try to recall first)</button>`}
+      </div></div>` : `<div class="panel empty">Nothing due right now. Come back later or take the mock. Mastered ${Math.round(s.mastery * 100)}%.</div>`}
+      <div class="spacer"></div>
+      <div class="panel"><header><h2>Weakest topics first</h2><p>by share mastered, then lapses</p></header><div class="body scroll-x"><table><thead><tr><th>Topic</th><th class="r">Cards</th><th class="r">Mastered</th><th class="r">Forgotten</th></tr></thead><tbody>
+      ${s.topics.map((t) => `<tr><td>${esc(t.topic)}</td><td class="r num">${t.cards}</td><td class="r num">${t.mastered}</td><td class="r num">${t.lapses}</td></tr>`).join("")}</tbody></table></div></div>`;
+  }
+  if (tab === "drills") {
+    DRILL ||= drill();
+    return head + `<div class="panel"><header><h2>Numerical drill</h2><p>${DRILLSTAT.right}/${DRILLSTAT.n} correct this session · practice numbers, slide formulas</p></header><div class="body">
+      <p class="fq">${esc(DRILL.q)}</p>
+      <div class="row"><input type="number" step="any" id="dans" style="width:160px" placeholder="your answer" /> <span class="muted small">${esc(DRILL.unit)}</span><button class="primary" id="dcheck">Check</button><button id="dnext">New problem</button></div>
+      <div id="dres" class="spacer"></div></div></div>
+      <div class="spacer"></div><div class="callout info">Formulas: unduplicated reach = A + B − both · GRP = reach % × avg OTS · CPT = cost ÷ (audience ÷ 1000) · coupon cost = redeemed × (face + handling) + fixed · CLV ≈ m·r ÷ (1 + i − r) · clicks = searches × CTR. Full worked examples are in Notes §4.</div>`;
+  }
+  if (tab === "mock") {
+    const m = MOCK[code];
+    const att = await api(`/api/prep/${code}/attempts`);
+    if (!MOCKRUN || MOCKRUN.code !== code) {
+      return head + `<div class="panel"><div class="body"><p>A ${m.minutes}-minute paper in exam conditions${code === "MK-211" ? ": closed book, calculator only" : ""}. Write your answers on paper. Afterwards you'll see model answer outlines and score yourself on a disclosed rubric; the score updates your preparation level.</p>
+        <p class="small muted">Practice paper written from your slides. It is not a prediction of the real paper.</p><button class="primary" id="mockstart" data-code="${esc(code)}">Start ${m.minutes}-minute mock</button></div></div>
+        ${att.length ? `<div class="spacer"></div><div class="panel"><header><h2>Past attempts</h2></header><div class="body"><table><thead><tr><th>Date</th><th>Kind</th><th class="r">Minutes</th><th class="r">Score</th></tr></thead><tbody>${att.map((a) => `<tr><td class="num">${esc(a.started_at.slice(0, 16).replace("T", " "))}</td><td>${esc(a.kind)}</td><td class="r num">${a.minutes ?? "—"}</td><td class="r num">${a.score_pct == null ? "—" : a.score_pct.toFixed(0) + "%"}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+    }
+    const done = MOCKRUN.finished;
+    return head + `<div class="panel"><header><h2>${done ? "Model answer outlines and self-scoring" : `Time left <span class="num" id="mclock"></span>`}</h2><p>${done ? "" : `<button id="mockend">I'm done</button>`}</p></header><div class="body">
+      ${m.sections.map((sec) => `<h3 class="md-h2">${esc(sec.title)}</h3><ol>${sec.items.map(([q, a]) => `<li><p>${esc(q)}</p>${done ? `<blockquote class="small">${esc(a)}</blockquote>` : ""}</li>`).join("")}</ol>`).join("")}
+      ${done ? `<h3 class="md-h2">Score yourself (disclosed rubric)</h3><table>${RUBRIC.map(([k, w]) => `<tr><td>${esc(k)} <span class="muted small">(${w}%)</span></td><td><input type="range" min="0" max="100" step="5" value="50" data-rub="${w}" /></td></tr>`).join("")}</table>
+        <div class="row"><span>Weighted score: <b class="num" id="rubscore">50%</b></span><button class="primary" id="mocksave">Save attempt</button></div>` : ""}
+    </div></div>`;
+  }
+  // overview
+  const fl = code === "MK-211" ? await api(`/api/prep/${code}/flashcards`) : null;
+  const days = D.plan.filter((d) => d.blocks.some((b) => b.course === code) || d.exams.includes(code));
+  return head + `<div class="grid g3">
+      <div class="panel kpi"><div class="label">End-term weight</div><div class="value num">${pct(c.standing.endTermWeight, 0)}</div><div class="hint">of the course</div></div>
+      <div class="panel kpi"><div class="label">Preparation</div><div class="value num">${Math.round(c.prep.level * 100)}%</div><div class="hint">${fl ? `flashcards ${Math.round(fl.mastery * 100)}% mastered` : "set in Progress Tracker or via mock"}</div></div>
+      <div class="panel kpi"><div class="label">Study hours planned</div><div class="value num">${days.reduce((s, d) => s + d.blocks.filter((b) => b.course === code).reduce((a, b) => a + b.hours, 0), 0).toFixed(1)} h</div><div class="hint">until the exam</div></div>
+    </div><div class="spacer"></div>
+    <div class="panel"><header><h2>How to use the days left</h2></header><div class="body">${code === "MK-211" ? `
+      <ol><li><b>Read Notes once</b> (≈3 h): sections 1–2, slowly; mark what you didn't know.</li>
+      <li><b>Flashcards daily</b> (2 × 30 min): grade honestly; "Again" brings the card back within minutes.</li>
+      <li><b>Numerical drills</b> (20 min a day) until you get 8 of 10 right without the formula sheet.</li>
+      <li><b>Cases</b>: for each of Ariel, Crescent Pure, Under Armour, Dove, Old Spice, write the 7-point template (Notes §5) from your course-pack copy.</li>
+      <li><b>Timed mock</b> on 23 Nov evening after ECS, or the morning of the 24th; then fix the weakest topics. Final flashcard pass on the 24th night.</li></ol>`
+      : `<ol><li>Read Notes §0–1 (format and framework map) first.</li><li>Practise the 4 caselets in the timed mock with your notes open.</li><li>Skim readings with AI help: they're examinable.</li></ol>`}</div></div>
+    <div class="spacer"></div><div class="panel"><header><h2>Planned sessions</h2></header><div class="body">${days.map((d) => `<div class="plan-day"><div class="d">${esc(fmtDate(d.date))}</div><div>${dayBlocks({ ...d, blocks: d.blocks.filter((b) => b.course === code) })}</div></div>`).join("") || '<span class="muted">No sessions planned.</span>'}</div></div>`;
+};
+
+document.addEventListener("click", async (e) => {
+  const t = e.target, code = (location.hash.split("/")[2] || "MK-211");
+  if (t.id === "reveal") { SHOW = true; route(); }
+  if (t.dataset.grade) { await api(`/api/prep/${code}/review`, { method: "POST", body: JSON.stringify({ idx: CARD, grade: t.dataset.grade }) }); CARD = null; SHOW = false; await load(); route(); }
+  if (t.id === "dcheck") {
+    const v = Number($("#dans").value); const ok = Math.abs(v - DRILL.ans) <= Math.max(0.01 * Math.abs(DRILL.ans), 0.05);
+    DRILLSTAT.n++; if (ok) DRILLSTAT.right++;
+    $("#dres").innerHTML = `<div class="callout ${ok ? "info" : ""}">${ok ? "Correct." : `Not quite: answer ≈ <b class="num">${DRILL.ans.toFixed(2)}</b>.`} ${esc(DRILL.sol)}</div>`;
+    if (DRILLSTAT.n % 10 === 0) api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "numerical", startedAt: new Date().toISOString(), scorePct: (DRILLSTAT.right / DRILLSTAT.n) * 100 }) });
+  }
+  if (t.id === "dnext") { DRILL = drill(); route(); }
+  if (t.id === "mockstart") { MOCKRUN = { code: t.dataset.code, start: Date.now(), finished: false }; route(); tick(); }
+  if (t.id === "mockend") { MOCKRUN.finished = true; MOCKRUN.minutes = (Date.now() - MOCKRUN.start) / 60000; route(); }
+  if (t.id === "mocksave") {
+    await api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "mock", startedAt: new Date(MOCKRUN.start).toISOString(), minutes: Math.round(MOCKRUN.minutes), scorePct: rubScore() }) });
+    MOCKRUN = null; await load(); route();
+  }
+});
+document.addEventListener("input", (e) => { if (e.target.dataset.rub) $("#rubscore").textContent = rubScore().toFixed(0) + "%"; });
+function rubScore() { let s = 0; for (const el of document.querySelectorAll("[data-rub]")) s += (Number(el.value) * Number(el.dataset.rub)) / 100; return s; }
+function tick() {
+  if (!MOCKRUN || MOCKRUN.finished) return;
+  const left = MOCK[MOCKRUN.code].minutes * 60 - (Date.now() - MOCKRUN.start) / 1000;
+  const el = $("#mclock"); if (el) el.textContent = left <= 0 ? "time's up" : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+  setTimeout(tick, 1000);
+}

@@ -108,3 +108,35 @@ class TestPriority:
         after = by[date(2026, 11, 24)]
         assert all(b.course == "MK-211" for b in after.blocks)
         assert by[date(2026, 11, 25)].blocks == [] and by[date(2026, 11, 25)].exams == ["MK-211"]
+
+
+class TestLeitner:
+    def test_boxes_mastery_and_prep(self, tmp_path, monkeypatch):
+        import json
+        from datetime import datetime
+
+        monkeypatch.setenv("ACADEMIQ_DB", str(tmp_path / "t.db"))
+        import importlib
+
+        from academiq import db
+
+        importlib.reload(db)
+        db.DB_PATH = tmp_path / "t.db"
+        db.init()
+        from academiq import prep
+
+        with db.tx() as c:
+            c.execute("insert into course (code, name, term) values ('X', 'x', 't')")
+            c.execute("insert into prep (course_code) values ('X')")
+            c.execute(
+                "insert into derived (course_code, kind, title, body_md, cites, generated_by) values ('X','flashcards','f',?, '[]','t')",
+                (json.dumps([{"t": "A", "q": "q1", "a": "a1", "c": "1"}, {"t": "B", "q": "q2", "a": "a2", "c": "2"}]),),
+            )
+            now = datetime(2026, 11, 20, 10)
+            assert prep.review(c, "X", 0, "easy", now)["box"] == 3
+            assert prep.review(c, "X", 0, "good", now)["box"] == 4
+            prep.review(c, "X", 1, "again", now)
+            s = prep.state(c, "X", now)
+            assert s["mastery"] == 0.5 and s["boxes"][4] == 1 and s["topics"][0]["topic"] == "B"
+            assert s["due"] == []  # card 0 due in 4 days; card 1 due in 2 minutes
+            assert prep.sync_prep_level(c, "X") == 0.5

@@ -56,4 +56,4 @@ def register(manifest: list[dict]) -> list[dict]:
 if __name__ == "__main__":
     rows = json.load(open(sys.argv[1]))
     for r in register(rows):
-        print(f"{r['status']:12} {str(r['units']):>4}  {r['title']}  {r['note'] or ''}")
+        print(f"{r['status']:12} {r['units']!s:>4}  {r['title']}  {r['note'] or ''}")

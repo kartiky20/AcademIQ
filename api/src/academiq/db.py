@@ -129,6 +129,28 @@ create table if not exists derived (
   created_at  text not null default (datetime('now'))
 );
 
+create table if not exists card_review (
+  course_code text not null references course(code) on delete cascade,
+  card_idx    integer not null,
+  box         integer not null default 1 check (box between 1 and 5),
+  due_at      text not null default (datetime('now')),
+  reviews     integer not null default 0,
+  lapses      integer not null default 0,
+  last_grade  text,
+  updated_at  text not null default (datetime('now')),
+  primary key (course_code, card_idx)
+);
+
+create table if not exists mock_attempt (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  kind        text not null,                 -- mock | numerical
+  started_at  text not null,
+  minutes     real,
+  score_pct   real check (score_pct is null or score_pct between 0 and 100),
+  detail      text
+);
+
 create table if not exists audit_log (
   id     integer primary key,
   at     text not null default (datetime('now')),

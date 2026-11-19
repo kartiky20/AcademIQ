@@ -296,23 +296,38 @@ route();
 const MOCK = {
   "MK-211": {
     minutes: 90,
-    sections: [
-      { title: "Section A: short answers (answer any 4 · 5 marks each)", items: [
-        ["Distinguish marketing objectives from communication objectives. Why are communication objectives not applicable to sales promotions?", "Marketing objectives = volumes, revenue, share, annual, in currency; communication objectives = awareness → knowledge → attitude → preference → intention, with lagged effects. SP, personal selling, DM are judged on direct sales/response, so communication objectives don't apply [05·4–5]."],
-        ["Explain the FCB grid with one Indian example per quadrant and what it implies for creative.", "High think (informative: insurance; long copy, facts) · High feel (affective: perfume; imagery, ESP) · Low think (habit: insect repellent; reminder, SP, POP) · Low feel (self-satisfaction: greeting cards, snacks; attention-getting, impulse) [02·19; 04·17]."],
-        ["Reach vs OTS: when would you prioritise each? Illustrate with a launch and a mature FMCG brand.", "Reach for launches, category expansion, infrequent purchase, strong franchise; OTS for intense competition, weak loyalty, frequent purchase, complex story [13·16–17]; Krugman 3 exposures [13·19]; fixed-budget trade-off [13·21]."],
-        ["Why is packaging called the 'best owned media'? List the packaging concept checklist.", "Direct at shopping, no intermediary, can't be switched off, >50% of decisions at POP, goes home [17·5–10]; checklist: role, info, visibility, size, convenience, materials, design, aesthetics [17·11]."],
-        ["The 3 Rs of influencer selection, and why follower counts mislead.", "Reach, relevance, resonance [15b·18–21]; evaluation moving to uplift, conversions, CAC/AOV/ROI [15b·39, 43]; nano engagement 8–15% vs micro 3–6% [15b·34]."],
-        ["Advertising vs sales promotion: four contrasts.", "Ad = reasons to prefer, slow, builds loyalty, gradual decay; SP = immediate, rarely builds loyalty in mature markets, deal-prone, weak residual [16·5–6]."],
+    papers: [
+      { name: "Practice paper 1", sections: [
+        { title: "Section A: application (answer any 3 of 4 · 10 marks each · 30)", items: [
+          ["A premium EV scooter brand launches in Pune and Bengaluru. Set communication objectives and recommend the media approach.", "Launch, so reach > OTS [13·16]; DAGMAR objectives (awareness 50%, test-ride enquiries) [02·16; 05·6]; FCB high-involvement think/feel [02·19]; ATL/digital reach + test-ride experiential for trial [18·10]; pulsing; measure enquiries, cost per enquiry, recall [10·10]."],
+          ["A mass biscuit brand is considering a top film star as endorser. Advise.", "Celebrity pros (stand-out, recall, aspiration) vs cons (vampire effect, overexposure, scandal, 'doesn't use it') [15c·2–7]; works better for low-involvement products [15c·8]; source factors [08·23]; alternative/complement: creators [15b·26–31]; recommend with safeguards."],
+          ["A sunscreen brand has a small budget and a strongly seasonal category. Recommend a schedule and justify.", "Flighting: bursts in season, silence off-season, cost-efficient; wear-out risk [13·14]; pulsing not meaningful for highly seasonal products or small budgets [13·15]; continuity–reach–OTS–markets trade-off [13·21]."],
+          ["A heritage hair-oil brand is losing relevance with Gen Z. Recommend an IMC approach.", "Identity must be contemporary yet durable [03·24]; ESP [04·15]; social: permission not interruption, entertain/connect [14·69–70]; nano/micro creators with the 3 Rs [15b·18]; avoid Gen Z 'promise' failures [15b·46]; packaging refresh [17·11]; measure engagement → conversions."],
+        ] },
+        { title: "Section B: media & OTS numerical (compulsory · 25 marks)", items: [
+          ["Target universe: 40 lakh urban women aged 25–40, SEC A/B. Magazine M reaches 8 lakh of them (3 insertions, ₹2.5 lakh each). Daily D reaches 14 lakh (2 insertions, ₹4 lakh each). 3 lakh read both. Assume the same readers see every insertion. (a) Unduplicated reach (number and %). (b) Gross impressions, average OTS, GRPs. (c) Exposure distribution and effective reach (3+). (d) CPT on gross impressions and cost per thousand reached. (e) The brand is a new launch: evaluate the plan and recommend one change.",
+           "(a) 8 + 14 − 3 = 19 lakh = 47.5% [13·6]. (b) Gross = 8×3 + 14×2 = 52 lakh; average OTS = 52 ÷ 19 = 2.74; GRPs = 47.5 × 2.74 = 130 (= 52 ÷ 40 × 100). (c) M only: 5 lakh × 3 · D only: 11 lakh × 2 · both: 3 lakh × 5 (check 15 + 22 + 15 = 52). Effective reach 3+ = 5 + 3 = 8 lakh = 20% [13·19]. (d) Cost ₹15.5 lakh; CPT gross = 15,50,000 ÷ 5,200 = ₹298; per thousand reached = 15,50,000 ÷ 1,900 = ₹816. (e) Launch needs reach [13·16]; 47.5% reach and 20% effective reach are far below the 70–80% benchmark [13·20]. One more D insertion (+₹4 lakh) lifts D-only readers to 3 exposures, so effective reach = 19 lakh = 47.5% and average OTS = 66 ÷ 19 = 3.47. Then widen reach with a non-duplicating medium (TV/digital) within the four-variable trade-off [13·21]."],
+        ] },
+        { title: "Section C: short case (compulsory · 25 marks)", items: [
+          ["'Kesari Dant', a 40-year-old ayurvedic toothpaste strong in small-town Maharashtra, wants to enter metros dominated by Colgate and Dabur Red, with ₹12 crore for year 1. Urban consumers see it as a 'village brand'. Prepare its IMC plan: situation, problem, objectives, positioning, creative, mix and media, and measurement.",
+           "Situation: mature, habitual, low-think [02·5, 19]. Problem: image, not product. Objectives: awareness 50%, trial 15% (SMART) [06·10]. Positioning: benefit + cultural symbol [04·29]; ESP [04·15]. Creative: vivid demonstration, dentist as credible source [08·12, 23]. Mix: TV/digital for reach (launch) [13·16]; sampling [16·11]; pack redesign + end caps (>50% decided at shelf) [17·6, 29]; bonus pack, not price-off [16·12–14]; micro-influencers [15b·34]; heritage PR [22·3]. Pulsing [13·15]. Measure: pre-test, recall, trial, sample conversion, share [10]."],
+        ] },
       ] },
-      { title: "Section B: application (answer any 2 · 20 marks each)", items: [
-        ["A premium millet-snack brand launches in six metros with ₹5 crore. Draft its communication strategy using the 7-step planning framework.", "Situation (category growth, health trend, competition audit) → marketing objectives (trial, distribution) → communication tasks (key fact, SMART objectives: awareness 50%, trial 15%) → creative (ESP + benefit positioning; vivid demonstration) → media (reach-led launch, digital micro-targeting, OOH near offices, pulsing) → other (sampling, POP, packaging, micro-influencers, launch PR) → evaluation (pre-test concepts, post-test recall/trial, coupon redemption) [06; 13·16; 16·11; 17·6; 22·3]."],
-        ["'Sales promotions build sales, not brands.' Critically discuss with tools, risks and the course's tips.", "Contrasts [16·5–6]; growth drivers [16·7]; tool-by-tool image effects (price-off vs bonus pack vs sampling) [16·11–16]; loyalty programmes as exception [16·19–20]; not all customers equal [16·10]; tips: add-on vs pile-on, credibility, support ads [16·23–24]."],
-        ["A food brand faces a viral contamination video. Design the crisis response and recovery measurement.", "Spot the spark, respond fast, apologise/clarify, assertive not defensive, top management visible, loyal advocates [15·2–3]; MPR tools: releases, conferences, exclusives [22·8]; corporate advertising for trust [22·12]; examples Tylenol, Cadbury [22·16]; measure positive/negative ratio and perception change [22·9]."],
-      ] },
-      { title: "Section C: numerical (compulsory · 20 marks)", items: [
-        ["A ₹40-lakh campaign uses daily X (₹24 lakh, reaches 30 lakh of a 60-lakh target) and channel Y (₹16 lakh, reaches 25 lakh); 10 lakh are reached by both. Average OTS among those reached is 3.2. (a) Unduplicated reach (number and %). (b) GRPs. (c) CPT of each vehicle and of the plan. (d) Is effective reach adequate for a 10% share goal? Recommend.",
-         "(a) 30 + 25 − 10 = 45 lakh = 75%. (b) 75 × 3.2 = 240 GRPs. (c) X = 24,00,000 ÷ 3,000 = ₹800 per thousand; Y = 16,00,000 ÷ 2,500 = ₹640; plan = 40,00,000 ÷ 4,500 ≈ ₹889 per thousand unduplicated. (d) The ladder needs 70–80% effective reach at effective frequency (≥3 exposures, Krugman); 75% reach at an average of 3.2 OTS is borderline, because many of those reached see it fewer than 3 times. Shift budget toward OTS on the cheaper vehicle Y, or pulse [13·6, 19–21]."],
+      { name: "Practice paper 2", sections: [
+        { title: "Section A: application (answer any 3 of 4 · 10 marks each · 30)", items: [
+          ["A bank wants to cross-sell health insurance to its existing savings customers. Recommend the communication approach.", "Existing customers are 5–10× more likely to buy [20·13]; RFM / CLV / Pareto targeting [20·23–27]; direct marketing and personalised email [14·34–37]; relationship marketplace [04·31]; measure response rate and cost per enquiry [10·10]."],
+          ["A rival's deep price-offs are eroding your mature detergent's share. What should you do?", "Don't just match: SP doesn't build loyalty in mature markets and attracts deal-prone buyers [16·5–6]; bonus packs, loyalty, cash-back, add-on not pile-on [16·12–24]; trade schemes for shelf [16·22]; reinforcement advertising with a vivid demonstration (Tide) [18·22]; OTS-weighted media [13·17]."],
+          ["Plan and evaluate an experiential programme for a paint brand.", "Live, interactive, sensory [18·6]; outcomes: trial, word of mouth, earned media [18·10]; risks: cost per contact, scale [18·19]; evaluate image and perception change, not revenue [18·20]; tie to ATL and social."],
+          ["A global shampoo is bringing its international campaign to India. Advise on adaptation.", "Standardisation pros (cost, one image) and cons (PLC stage, blandness) [08·28–30]; trans-creation, not translation; colours, symbols, sachets, regulation [08·31]; local sources and media."],
+        ] },
+        { title: "Section B: media & OTS numerical (compulsory · 25 marks)", items: [
+          ["A TV plan targets a universe of 1.2 crore. Exposure distribution: 0 times 30% · 1: 20% · 2: 15% · 3: 15% · 4: 10% · 5: 6% · 6: 4%. The plan costs ₹45.36 lakh. (a) Reach (% and number). (b) GRPs and average OTS. (c) Effective reach at 3+ (% and number). (d) Cost per thousand gross impressions. (e) The brand wants ~10% share. Using the effective-reach ladder, assess the plan and recommend.",
+           "(a) 70% = 84 lakh (8,400 TVT). (b) GRPs = 1×20 + 2×15 + 3×15 + 4×10 + 5×6 + 6×4 = 189; average OTS = 189 ÷ 70 = 2.70. (c) 15 + 10 + 6 + 4 = 35% = 42 lakh. (d) Gross impressions = 189% × 1.2 crore = 226.8 lakh; CPT = 45,36,000 ÷ 22,680 = ₹200. (e) ~10% share needs 70–80% effective reach = 84–96 lakh at 3+ [13·20]; the plan delivers 42 lakh. Even a perfectly even plan needs at least 3 × 70 = 210 GRPs. Raise OTS among the 35% who see it 1–2 times (more spots in their programmes), or lower the share goal; consider pulsing [13·15, 19, 21]."],
+        ] },
+        { title: "Section C: short case (compulsory · 25 marks)", items: [
+          ["'StrideX', a D2C sneaker brand, grew fast on Instagram mega-influencers, but its customer acquisition cost has risen 60% and repeat purchase is only 12%. Diagnose the problem and design a 12-month IMC plan with metrics.",
+           "Diagnosis: reach without relevance or resonance [15b·18–21]; dependence on paid media. Plan: nano/micro creators on long-term deals (8–15% engagement) [15b·34, 39–41]; owned retention (email, WhatsApp, loyalty) using first- and zero-party data [20·7–9]; RFM + Pareto [20·23–27]; SEO to cut CAC [14·17–21; 20·9]; marathon pop-ups (experiential) [18·10]; ASCI disclosure [15b·42]. Metrics: CAC, AOV, ROI, repeat rate, CLV [15b·43; 20·25]."],
+        ] },
       ] },
     ],
   },
@@ -332,18 +347,59 @@ const MOCK = {
 const RUBRIC = [["Concepts", 20], ["Accuracy", 15], ["Completeness", 15], ["Application", 20], ["Structure", 10], ["Examples", 10], ["Relevance", 10]];
 
 function drill() {
-  const r = (a, b, step = 1) => Math.round((a + Math.random() * (b - a)) / step) * step;
+  const r = (lo, hi, step = 1) => Math.round((lo + Math.random() * (hi - lo)) / step) * step;
+  const f = (x, d = 2) => Number(x.toFixed(d));
   const kinds = [
-    () => { const U = r(40, 120, 5), A = r(15, 40), B = r(10, 30), D = r(3, Math.min(A, B) - 2);
-      return { q: `Target universe ${U} lakh. Vehicle A reaches ${A} lakh, vehicle B ${B} lakh; ${D} lakh are reached by both. Unduplicated reach as a % of the universe?`, ans: ((A + B - D) / U) * 100, unit: "%", sol: `(${A} + ${B} − ${D}) ÷ ${U} × 100 = ${(((A + B - D) / U) * 100).toFixed(1)}% [13·6]` }; },
-    () => { const R = r(40, 85), F = r(2, 6, 0.1); return { q: `A plan reaches ${R}% of the target with an average OTS of ${F.toFixed(1)}. GRPs?`, ans: R * F, unit: "GRPs", sol: `${R} × ${F.toFixed(1)} = ${(R * F).toFixed(1)} GRPs` }; },
-    () => { const C = r(2, 20, 0.5), Aud = r(5, 60); return { q: `A vehicle costs ₹${C} lakh and reaches ${Aud} lakh target prospects. Cost per thousand (₹)?`, ans: (C * 1e5) / (Aud * 100), unit: "₹", sol: `₹${C} lakh ÷ (${Aud} lakh ÷ 1,000) = ₹${((C * 1e5) / (Aud * 100)).toFixed(1)} per thousand [10·10]` }; },
-    () => { const N = r(5, 20), V = r(10, 40, 5), red = r(15, 30), h = r(1, 3), fx = r(1, 5);
-      const tot = N * 1e5 * red / 100 * (V + h) + fx * 1e5; return { q: `${N} lakh coupons of ₹${V}, ${red}% redemption, ₹${h} handling per redeemed coupon, ₹${fx} lakh fixed print/distribution cost. Total cost in ₹ lakh?`, ans: tot / 1e5, unit: "₹ lakh", sol: `Redeemed = ${N} × ${red}% = ${(N * red / 100).toFixed(2)} lakh; cost = redeemed × (₹${V} + ₹${h}) + ₹${fx} lakh = ₹${(tot / 1e5).toFixed(2)} lakh [16·11]` }; },
-    () => { const m = r(1000, 6000, 100), ret = r(60, 90) / 100, i = r(8, 15) / 100; const v = m * ret / (1 + i - ret);
-      return { q: `Annual margin ₹${m}, retention ${(ret * 100).toFixed(0)}%, discount rate ${(i * 100).toFixed(0)}%. CLV (perpetuity form, ₹)?`, ans: v, unit: "₹", sol: `CLV ≈ m·r ÷ (1 + i − r) = ${m} × ${ret} ÷ ${(1 + i - ret).toFixed(2)} = ₹${v.toFixed(0)} [20·25]` }; },
-    () => { const S = r(50, 400, 10), p = r(1, 4) / 100; return { q: `${S} thousand monthly searches. Moving from rank #2 (17.5% CTR) to #1 (28% CTR) with a ${(p * 100).toFixed(0)}% conversion rate: extra orders per month?`, ans: S * 1000 * (0.28 - 0.175) * p, unit: "orders", sol: `${S}k × (28% − 17.5%) × ${(p * 100).toFixed(0)}% = ${(S * 1000 * 0.105 * p).toFixed(0)} [14·17]` }; },
-    () => { const f = r(2, 9) * 1000, e = r(6, 15), cost = r(8, 14) * 1000, n = r(10, 50); return { q: `${n} nano influencers, avg ${f.toLocaleString("en-IN")} followers, ${e}% engagement, ₹${cost.toLocaleString("en-IN")} per post. Cost per engagement (₹)?`, ans: cost / (f * e / 100), unit: "₹", sol: `Engagements per post = ${f} × ${e}% = ${(f * e / 100).toFixed(0)}; cost/engagement = ${cost} ÷ ${(f * e / 100).toFixed(0)} = ₹${(cost / (f * e / 100)).toFixed(2)} [15b·34]` }; },
+    () => { // two print vehicles with insertions (the classic)
+      const U = r(30, 80, 5), A = r(6, 16), B = r(4, 12), O = r(1, Math.min(A, B) - 2), na = r(2, 5), nb = r(1, 3), ca = r(2, 5, 0.5), cb = r(2, 6, 0.5);
+      const net = A + B - O, gross = A * na + B * nb, ots = gross / net, grp = gross / U * 100;
+      const groups = [[A - O, na], [B - O, nb], [O, na + nb]], eff = groups.filter(([, k]) => k >= 3).reduce((s, [n]) => s + n, 0);
+      const cost = na * ca + nb * cb, cpt = cost * 1e5 / (gross * 100);
+      return { title: "Two print vehicles", q: `Target universe ${U} lakh. Daily A reaches ${A} lakh of the target (${na} insertions at ₹${ca} lakh each); magazine B reaches ${B} lakh (${nb} insertion${nb > 1 ? "s" : ""} at ₹${cb} lakh each); ${O} lakh read both. Assume the same readers see every insertion.`,
+        parts: [
+          { label: "Unduplicated reach (%)", ans: net / U * 100, unit: "%", sol: `(${A} + ${B} − ${O}) ÷ ${U} × 100 = ${f(net / U * 100, 1)}%  [13·6]` },
+          { label: "Average OTS", ans: ots, unit: "", sol: `gross ${A}×${na} + ${B}×${nb} = ${gross} lakh ÷ net reach ${net} lakh = ${f(ots)}  [13·11]` },
+          { label: "GRPs", ans: grp, unit: "", sol: `${gross} ÷ ${U} × 100 = ${f(grp, 1)} (= reach % × avg OTS)` },
+          { label: "Effective reach 3+ (%)", ans: eff / U * 100, unit: "%", sol: `A only ${A - O} lakh × ${na}, B only ${B - O} lakh × ${nb}, both ${O} lakh × ${na + nb} → groups with ≥ 3 exposures = ${eff} lakh = ${f(eff / U * 100, 1)}%  [13·19–20]` },
+          { label: "CPT on gross impressions (₹)", ans: cpt, unit: "₹", sol: `cost ₹${f(cost, 2)} lakh ÷ (${gross} lakh ÷ 1,000) = ₹${f(cpt, 1)}  [10·10]` },
+        ] };
+    },
+    () => { // TV exposure distribution
+      let left = 100 - r(15, 35); const p = []; for (let k = 1; k <= 5; k++) { const v = k === 5 ? left : Math.min(left, r(3, 22)); p.push(v); left -= v; }
+      const R = p.reduce((a, b) => a + b, 0), G = p.reduce((a, v, i) => a + v * (i + 1), 0), E = p[2] + p[3] + p[4], U = r(50, 200, 10);
+      return { title: "TV exposure distribution", q: `Universe ${U} lakh. Share of the target exposed exactly 1, 2, 3, 4, 5 times: ${p.join("%, ")}% (rest: 0 times).`,
+        parts: [
+          { label: "Reach (%)", ans: R, unit: "%", sol: `sum of 1+ = ${R}%  (${f(R * U / 100, 1)} lakh)` },
+          { label: "GRPs", ans: G, unit: "", sol: `Σ k × %: ${p.map((v, i) => `${i + 1}×${v}`).join(" + ")} = ${G}` },
+          { label: "Average OTS", ans: G / R, unit: "", sol: `${G} ÷ ${R} = ${f(G / R)}` },
+          { label: "Effective reach 3+ (%)", ans: E, unit: "%", sol: `${p[2]} + ${p[3]} + ${p[4]} = ${E}%, vs 70–80% needed for ~10% share [13·20]` },
+        ] };
+    },
+    () => { // three vehicles
+      const A = r(25, 45), B = r(15, 35), C = r(10, 25), AB = r(4, 10), AC = r(3, 8), BC = r(2, 7), ABC = r(1, Math.min(AB, AC, BC) - 1);
+      const net = A + B + C - AB - AC - BC + ABC;
+      return { title: "Three vehicles", q: `Reach: A ${A}%, B ${B}%, C ${C}%. Overlaps: A∩B ${AB}%, A∩C ${AC}%, B∩C ${BC}%, all three ${ABC}%.`,
+        parts: [{ label: "Net reach (%)", ans: net, unit: "%", sol: `${A} + ${B} + ${C} − ${AB} − ${AC} − ${BC} + ${ABC} = ${net}%` }] };
+    },
+    () => { // circulation → readership → CPT
+      const circ = r(2, 12, 0.5), rpc = r(2, 4.5, 0.1), tg = r(20, 60, 5), cost = r(1, 6, 0.25);
+      const tr = circ * rpc * tg / 100, cpt = cost * 1e5 / (tr * 100);
+      return { title: "Circulation to target CPT", q: `A daily sells ${circ} lakh copies (ABC) with ${rpc.toFixed(1)} readers per copy (IRS); ${tg}% of readers are in your target. One ad costs ₹${cost} lakh.`,
+        parts: [
+          { label: "Target readers (lakh)", ans: tr, unit: "lakh", sol: `${circ} × ${rpc.toFixed(1)} × ${tg}% = ${f(tr)} lakh  [13·4, 23]` },
+          { label: "Target CPT (₹)", ans: cpt, unit: "₹", sol: `₹${cost} lakh ÷ (${f(tr)} lakh ÷ 1,000) = ₹${f(cpt, 1)}` },
+        ] };
+    },
+    () => { // ladder backwards
+      const H = r(40, 150, 10), eff = r(70, 80, 5), cpt = r(150, 400, 25);
+      const people = H * eff / 100, grp = 3 * eff, cost = 3 * people * 1e5 / 1000 * cpt / 1e5;
+      return { title: "Effective-reach ladder", q: `~10% share target in a ${H}-lakh-household universe. Plan for ${eff}% effective reach at Krugman's 3 exposures; media costs ₹${cpt} per thousand gross impressions.`,
+        parts: [
+          { label: "Households to reach 3+ (lakh)", ans: people, unit: "lakh", sol: `${H} × ${eff}% = ${f(people, 1)} lakh  [13·20]` },
+          { label: "Minimum GRPs", ans: grp, unit: "", sol: `3 × ${eff} = ${grp} (a floor: real plans need more)  [13·19]` },
+          { label: "Minimum cost (₹ lakh)", ans: cost, unit: "₹ lakh", sol: `3 × ${f(people, 1)} lakh impressions ÷ 1,000 × ₹${cpt} = ₹${f(cost, 2)} lakh` },
+        ] };
+    },
   ];
   return kinds[Math.floor(Math.random() * kinds.length)]();
 }
@@ -360,10 +416,14 @@ views.exam = async (arg) => {
     <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/exam/${esc(code)}/${k}" class="${k === tab ? "on" : ""}">${esc(l)}</a>`).join("")}</nav><div class="spacer"></div>`;
   const docs = (await api("/api/derived")).filter((d) => d.course_code === code);
   if (tab === "notes") {
-    const kit = docs.find((d) => d.kind === "exam_kit");
-    if (!kit) return head + `<div class="panel empty">No notes yet.</div>`;
-    const doc = await api(`/api/derived/${kit.id}`);
-    return head + `<div class="callout info">AI-generated by ${esc(doc.generated_by)} from your slides; citations point to the deck and slide. Verify anything important.</div><div class="spacer"></div><article class="panel doc"><div class="body">${md(doc.body_md)}</div></article>`;
+    const list = docs.filter((d) => d.kind !== "flashcards");
+    if (!list.length) return head + `<div class="panel empty">No notes yet.</div>`;
+    const order = ["numericals", "case_brief", "exam_kit"];
+    list.sort((x, y) => (order.indexOf(x.kind) + 9) % 9 - (order.indexOf(y.kind) + 9) % 9);
+    const pick = list.find((d) => String(d.id) === arg.split("/")[2]) || list[0];
+    const doc = await api(`/api/derived/${pick.id}`);
+    return head + `<div class="row">${list.map((d) => `<a class="chip ${d.id === pick.id ? "on" : ""}" href="#/exam/${esc(code)}/notes/${d.id}">${esc(d.title)}</a>`).join("")}</div><div class="spacer"></div>
+      <div class="callout info">AI-generated by ${esc(doc.generated_by)} from your slides; citations point to the deck and slide. Verify anything important.</div><div class="spacer"></div><article class="panel doc"><div class="body">${md(doc.body_md)}</div></article>`;
   }
   if (tab === "flashcards") {
     const s = await api(`/api/prep/${code}/flashcards`);
@@ -387,18 +447,20 @@ views.exam = async (arg) => {
   }
   if (tab === "drills") {
     DRILL ||= drill();
-    return head + `<div class="panel"><header><h2>Numerical drill</h2><p>${DRILLSTAT.right}/${DRILLSTAT.n} correct this session · practice numbers, slide formulas</p></header><div class="body">
+    return head + `<div class="panel"><header><div><h2>Media & OTS drill · ${esc(DRILL.title)}</h2><p>${DRILLSTAT.right}/${DRILLSTAT.n} parts correct this session · practice numbers, slide formulas · ±1% tolerance</p></div></header><div class="body">
       <p class="fq">${esc(DRILL.q)}</p>
-      <div class="row"><input type="number" step="any" id="dans" style="width:160px" placeholder="your answer" /> <span class="muted small">${esc(DRILL.unit)}</span><button class="primary" id="dcheck">Check</button><button id="dnext">New problem</button></div>
-      <div id="dres" class="spacer"></div></div></div>
-      <div class="spacer"></div><div class="callout info">Formulas: unduplicated reach = A + B − both · GRP = reach % × avg OTS · CPT = cost ÷ (audience ÷ 1000) · coupon cost = redeemed × (face + handling) + fixed · CLV ≈ m·r ÷ (1 + i − r) · clicks = searches × CTR. Full worked examples are in Notes §4.</div>`;
+      <table><tbody>${DRILL.parts.map((pt, i) => `<tr><td>${esc(pt.label)}</td><td><input type="number" step="any" id="dans${i}" style="width:140px" /> <span class="muted small">${esc(pt.unit)}</span></td><td id="dres${i}" class="small"></td></tr>`).join("")}</tbody></table>
+      <div class="row"><button class="primary" id="dcheck">Check all</button><button id="dnext">New problem</button></div>
+      <p class="small muted">Work it on paper first, exactly as in the exam, then type your answers.</p></div></div>
+      <div class="spacer"></div><div class="callout info">Net reach = A + B − both · gross impressions = Σ audience × insertions · <b>average OTS = gross ÷ net reach</b> · GRP = reach % × avg OTS · effective reach = % exposed 3+ times · CPT = cost ÷ (impressions ÷ 1,000). Worked method: Notes → "IMC media & OTS numericals".</div>`;
   }
   if (tab === "mock") {
-    const m = MOCK[code];
+    const papers = MOCK[code].papers || [MOCK[code]];
+    const m = { minutes: MOCK[code].minutes, ...(papers[MOCKRUN?.code === code ? MOCKRUN.paper : 0]) };
     const att = await api(`/api/prep/${code}/attempts`);
     if (!MOCKRUN || MOCKRUN.code !== code) {
       return head + `<div class="panel"><div class="body"><p>A ${m.minutes}-minute paper in exam conditions${code === "MK-211" ? ": closed book, calculator only" : ""}. Write your answers on paper. Afterwards you'll see model answer outlines and score yourself on a disclosed rubric; the score updates your preparation level.</p>
-        <p class="small muted">Practice paper written from your slides. It is not a prediction of the real paper.</p><button class="primary" id="mockstart" data-code="${esc(code)}">Start ${m.minutes}-minute mock</button></div></div>
+        <p class="small muted">Practice paper written from your slides. It is not a prediction of the real paper.</p>${papers.map((pp, i) => `<button class="${i ? "" : "primary"}" id="mockstart" data-code="${esc(code)}" data-paper="${i}">Start ${esc(pp.name || "mock")} (${m.minutes} min${code === "MK-211" ? ", 80 marks" : ""})</button>`).join(" ")}</div></div>
         ${att.length ? `<div class="spacer"></div><div class="panel"><header><h2>Past attempts</h2></header><div class="body"><table><thead><tr><th>Date</th><th>Kind</th><th class="r">Minutes</th><th class="r">Score</th></tr></thead><tbody>${att.map((a) => `<tr><td class="num">${esc(a.started_at.slice(0, 16).replace("T", " "))}</td><td>${esc(a.kind)}</td><td class="r num">${a.minutes ?? "—"}</td><td class="r num">${a.score_pct == null ? "—" : a.score_pct.toFixed(0) + "%"}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
     }
     const done = MOCKRUN.finished;
@@ -418,11 +480,12 @@ views.exam = async (arg) => {
       <div class="panel kpi"><div class="label">Study hours planned</div><div class="value num">${days.reduce((s, d) => s + d.blocks.filter((b) => b.course === code).reduce((a, b) => a + b.hours, 0), 0).toFixed(1)} h</div><div class="hint">until the exam</div></div>
     </div><div class="spacer"></div>
     <div class="panel"><header><h2>How to use the days left</h2></header><div class="body">${code === "MK-211" ? `
-      <ol><li><b>Read Notes once</b> (≈3 h): sections 1–2, slowly; mark what you didn't know.</li>
-      <li><b>Flashcards daily</b> (2 × 30 min): grade honestly; "Again" brings the card back within minutes.</li>
-      <li><b>Numerical drills</b> (20 min a day) until you get 8 of 10 right without the formula sheet.</li>
-      <li><b>Cases</b>: for each of Ariel, Crescent Pure, Under Armour, Dove, Old Spice, write the 7-point template (Notes §5) from your course-pack copy.</li>
-      <li><b>Timed mock</b> on 23 Nov evening after ECS, or the morning of the 24th; then fix the weakest topics. Final flashcard pass on the 24th night.</li></ol>`
+      <p><b>Paper (per you):</b> 90 min · 80 marks · application questions + <b>one media/OTS numerical</b> + <b>one short case</b>; no hardcore theory.</p>
+      <ol><li><b>Today–22 Nov (alongside ECS), 45 min a day:</b> Notes → "Media & OTS numericals": learn the formula sheet and redo W1–W2 on paper; then 3 drills a day until every part is ✓.</li>
+      <li><b>Flashcards, 20 min a day:</b> frameworks are your vocabulary for application answers; "Again" cards return within minutes.</li>
+      <li><b>24 Nov morning:</b> Notes → "Application & short case": learn the Name → Diagnose → Decide → Execute → Measure formula, then write Cases A and E in 25 minutes each.</li>
+      <li><b>24 Nov afternoon:</b> Timed mock, Practice paper 1 (90 min, numerical first). Score it, then fix weak topics.</li>
+      <li><b>24 Nov evening:</b> Practice paper 2's numerical + case only (50 min); final flashcard pass; re-read the formula sheet and the "traps" list. Sleep.</li></ol>`
       : `<ol><li>Read Notes §0–1 (format and framework map) first.</li><li>Practise the 4 caselets in the timed mock with your notes open.</li><li>Skim readings with AI help: they're examinable.</li></ol>`}</div></div>
     <div class="spacer"></div><div class="panel"><header><h2>Planned sessions</h2></header><div class="body">${days.map((d) => `<div class="plan-day"><div class="d">${esc(fmtDate(d.date))}</div><div>${dayBlocks({ ...d, blocks: d.blocks.filter((b) => b.course === code) })}</div></div>`).join("") || '<span class="muted">No sessions planned.</span>'}</div></div>`;
 };
@@ -432,16 +495,21 @@ document.addEventListener("click", async (e) => {
   if (t.id === "reveal") { SHOW = true; route(); }
   if (t.dataset.grade) { await api(`/api/prep/${code}/review`, { method: "POST", body: JSON.stringify({ idx: CARD, grade: t.dataset.grade }) }); CARD = null; SHOW = false; await load(); route(); }
   if (t.id === "dcheck") {
-    const v = Number($("#dans").value); const ok = Math.abs(v - DRILL.ans) <= Math.max(0.01 * Math.abs(DRILL.ans), 0.05);
-    DRILLSTAT.n++; if (ok) DRILLSTAT.right++;
-    $("#dres").innerHTML = `<div class="callout ${ok ? "info" : ""}">${ok ? "Correct." : `Not quite: answer ≈ <b class="num">${DRILL.ans.toFixed(2)}</b>.`} ${esc(DRILL.sol)}</div>`;
-    if (DRILLSTAT.n % 10 === 0) api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "numerical", startedAt: new Date().toISOString(), scorePct: (DRILLSTAT.right / DRILLSTAT.n) * 100 }) });
+    let right = 0;
+    DRILL.parts.forEach((pt, i) => {
+      const raw = $(`#dans${i}`).value, v = Number(raw);
+      const ok = raw !== "" && Math.abs(v - pt.ans) <= Math.max(0.01 * Math.abs(pt.ans), 0.02);
+      right += ok;
+      $(`#dres${i}`).innerHTML = `${ok ? '<span class="tag ok">✓</span>' : `<span class="tag warn">≈ ${pt.ans.toFixed(2)}</span>`} ${esc(pt.sol)}`;
+    });
+    DRILLSTAT.n += DRILL.parts.length; DRILLSTAT.right += right;
+    api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "numerical", startedAt: new Date().toISOString(), scorePct: (right / DRILL.parts.length) * 100, detail: DRILL.title }) });
   }
   if (t.id === "dnext") { DRILL = drill(); route(); }
-  if (t.id === "mockstart") { MOCKRUN = { code: t.dataset.code, start: Date.now(), finished: false }; route(); tick(); }
+  if (t.id === "mockstart") { MOCKRUN = { code: t.dataset.code, paper: Number(t.dataset.paper || 0), start: Date.now(), finished: false }; route(); tick(); }
   if (t.id === "mockend") { MOCKRUN.finished = true; MOCKRUN.minutes = (Date.now() - MOCKRUN.start) / 60000; route(); }
   if (t.id === "mocksave") {
-    await api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "mock", startedAt: new Date(MOCKRUN.start).toISOString(), minutes: Math.round(MOCKRUN.minutes), scorePct: rubScore() }) });
+    await api(`/api/prep/${code}/attempts`, { method: "POST", body: JSON.stringify({ kind: "mock", startedAt: new Date(MOCKRUN.start).toISOString(), minutes: Math.round(MOCKRUN.minutes), scorePct: rubScore(), detail: (MOCK[code].papers || [{}])[MOCKRUN.paper]?.name }) });
     MOCKRUN = null; await load(); route();
   }
 });

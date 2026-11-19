@@ -136,3 +136,4 @@ nav.tabs { flex-direction: row; flex: none; gap: 4px; }
 .tag.ok { color: var(--known); }
 .tag.warn { color: var(--conflict); }
 table.matrix td, table.matrix th { padding: 6px 8px; }
+.chip.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }

@@ -37,7 +37,7 @@ def load(path: Path = PATH) -> dict:
                 (term, code, title, credits, grade, d["scale"][grade], src),
             )
         c.execute("insert into setting (key, value) values ('records', ?) on conflict(key) do update set value = excluded.value",
-                  (json.dumps({k: d[k] for k in ("official", "passFail", "rules")}),))
+                  (json.dumps({k: d.get(k) for k in ("official", "passFail", "rules", "pendingExtra", "expected", "calibration")}),))
         db.audit(c, "student", "grades.load", f"{len(d['results'])} graded results from {path.name}")
     return {"results": len(d["results"])}
 

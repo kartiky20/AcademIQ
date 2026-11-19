@@ -204,6 +204,8 @@ def cgpa_view(c: sqlite3.Connection) -> dict:
     rec = json.loads((c.execute("select value from setting where key='records'").fetchone() or ["{}"])[0])
     graded_codes = {r["course_code"] for r in rows}
     pending = [dict(r) for r in c.execute("select code, name, credits from course order by exam_at") if r["code"] not in graded_codes]
+    pending += [p for p in (rec.get("pendingExtra") or []) if p["code"] not in graded_codes]
+    expected = rec.get("expected") or {}
 
     terms: list[dict] = []
     for r in rows:
@@ -231,11 +233,14 @@ def cgpa_view(c: sqlite3.Connection) -> dict:
     total = float(o.completed_credits + o.remaining_credits)
     letters = [g for g in scale if g != "F"] + ["F"]
     matrix = None
-    if len(pending) == 2:
-        a, b = pending
+    ex_codes = [p for p in pending if p["code"] in ("EC-235", "MK-211")]
+    if len(ex_codes) == 2:
+        a, b = ex_codes
+        others = sum(p["credits"] * scale[expected.get(p["code"], {}).get("grade", "B")] for p in pending if p not in ex_codes)
         matrix = {
             "rows": a["code"], "cols": b["code"], "letters": letters,
-            "cells": [[round((acc_pts + a["credits"] * scale[x] + b["credits"] * scale[y]) / total, 2) for y in letters] for x in letters],
+            "heldAt": {p["code"]: expected.get(p["code"], {}).get("grade", "B") for p in pending if p not in ex_codes},
+            "cells": [[round((acc_pts + others + a["credits"] * scale[x] + b["credits"] * scale[y]) / total, 2) for y in letters] for x in letters],
         }
     targets = []
     for t in (4.9, 5.0, 5.25, 5.5, 6.0):
@@ -248,8 +253,10 @@ def cgpa_view(c: sqlite3.Connection) -> dict:
     rules = rec.get("rules", {})
     by_term = {t["term"]: t["credits"] for t in out_terms}
     t4 = by_term.get("Term IV", 0) + rules.get("idtCredits", 0)
-    t5 = by_term.get("Term V", 0) + sum(p["credits"] for p in pending)
-    need_vi = max(rules.get("termMin", {}).get("Term VI", 0), rules.get("year2Min", 0) - t4 - t5) if rules else None
+    t5 = by_term.get("Term V", 0)
+    now = sum(p["credits"] for p in pending)
+    y2 = t4 + t5 + now
+    short = max(0, rules.get("year2Min", 0) - y2) if rules else None
     return {
         "status": "ok",
         "official": rec.get("official", {}),
@@ -258,15 +265,33 @@ def cgpa_view(c: sqlite3.Connection) -> dict:
         "pending": pending,
         "afterPending": {"min": float(o.min_possible), "max": float(o.max_possible)},
         "stepPerGrade": {p["code"]: round(p["credits"] / total, 3) for p in pending},
+        "expected": _expected(pending, expected, scale, acc_pts, acc_cr, total),
+        "calibration": rec.get("calibration") or [],
         "terms": out_terms,
         "matrix": matrix,
         "targets": targets,
         "scale": scale,
         "passFail": rec.get("passFail", []),
-        "credits": {"rules": rules, "termIV": t4, "termV": t5, "termVINeeded": need_vi,
+        "credits": {"rules": rules, "termIV": t4, "termV": t5, "current": now, "year2": y2, "short": short,
                     "assumption": f"Term IV counts the pass/fail IDT as {rules.get('idtCredits')} credits (rule: mandatory 3-credit IDT); the result page shows it as 0.00."} if rules else None,
         "caveats": [
-            "Term V list in the screenshot is cut off at the bottom: if more Term V courses are already graded, the projections shift slightly. Send the rest of the page to fix.",
+            "AMS's 'Term V' block holds four courses you took in AY 2025-26 (matched on Courseweb), so your all-in CGPA is ~4.83 even though the Term IV row says 4.90. The current term's five courses will be added when graded.",
             "Grades are relative; the % needed for each letter grade is not published, so marks can't be converted to a grade.",
         ],
+    }
+
+
+def _expected(pending: list[dict], expected: dict, scale: dict, acc_pts: float, acc_cr: float, total: float) -> dict:
+    rows, pts, lo, hi = [], 0.0, 0.0, 0.0
+    for p in pending:
+        e = expected.get(p["code"], {"grade": "B", "range": ["B-", "B+"], "why": "No information; your most common grade."})
+        pts += p["credits"] * scale[e["grade"]]
+        lo += p["credits"] * scale[e["range"][0]]
+        hi += p["credits"] * scale[e["range"][1]]
+        rows.append({**p, **e})
+    cr = sum(p["credits"] for p in pending) or 1
+    return {
+        "courses": rows,
+        "termGpa": round(pts / cr, 2), "termGpaRange": [round(lo / cr, 2), round(hi / cr, 2)],
+        "cgpa": round((acc_pts + pts) / total, 2), "cgpaRange": [round((acc_pts + lo) / total, 2), round((acc_pts + hi) / total, 2)],
     }

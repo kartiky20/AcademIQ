@@ -137,3 +137,13 @@ nav.tabs { flex-direction: row; flex: none; gap: 4px; }
 .tag.warn { color: var(--conflict); }
 table.matrix td, table.matrix th { padding: 6px 8px; }
 .chip.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+
+.block.deliv { border-color: var(--accent); }
+.block.due { color: var(--conflict); border-color: currentColor; }
+.act { border-top: 1px solid var(--line); padding: 12px 0; }
+.act:first-child { border-top: 0; padding-top: 0; }
+.act-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.act ul { margin: 6px 0 0 22px; }
+.act.passed, .act.info { opacity: .65; }
+.pbar { height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.pbar span { display: block; height: 100%; background: var(--accent); }

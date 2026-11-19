@@ -11,7 +11,7 @@ const api = async (path, opts = {}) => {
 const NAV = [
   ["Today", [["#/", "Academic Command Center"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
   ["Exam Prep", [["#/exam/MK-211", "IMC · closed book · 25 Nov"], ["#/exam/EC-235", "ECS · open book · 23 Nov"]]],
-  ["Grades", [["#/cgpa", "CGPA Intelligence"], ["#/courses", "Course Analytics"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
+  ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA Intelligence"], ["#/courses", "Course Analytics"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
   ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"], ["#/mocks", "Mock Examination Centre", "soon"]]],
   ["Data", [["#/sources", "Sources & audit"]]],
 ];
@@ -119,7 +119,7 @@ const views = {
 
   planner: () => `
     <h1>Daily Study Planner</h1>
-    <p class="sub">Each course is studied only before its exam; the day before an exam gives that course at least 60% of the time (final review + timed mock). Recalculated whenever marks, preparation or hours change.</p>
+    <p class="sub">Fixed deliverables (projects, presentations, notes) are scheduled first, spread before their deadlines and capped at half a day. Each course is studied only before its exam; the day before an exam gives that course at least 60% of the remaining time (final review + timed mock).</p>
     <div class="panel"><header><h2>Plan</h2><div class="row small">Hours per day <input type="number" id="hpd" min="0" max="16" step="0.5" value="${D.settings.hoursPerDay}" /><button id="savehpd">Update</button></div></header>
       <div class="body">${D.plan.map((d) => `<div class="plan-day"><div><div class="d">${esc(fmtDate(d.date))}</div><div class="small muted">${d.hours} h</div></div><div>${dayBlocks(d)}</div></div>`).join("")}</div></div>`,
 
@@ -237,8 +237,8 @@ function md(src) {
 
 function dayBlocks(d) {
   if (!d) return '<div class="muted">No plan.</div>';
-  const kinds = { learn: "Learn", recall: "Active recall", practice: "Practice", mock: "Timed mock", "final-review": "Final review" };
-  return `<div class="blocks">${d.exams.map((e) => `<span class="block exam">${esc(e)} exam</span>`).join("")}${d.blocks.map((b) => `<span class="block"><b>${esc(b.course)}</b> · ${esc(kinds[b.kind] || b.kind)} · <span class="num">${b.hours} h</span></span>`).join("") || (d.exams.length ? "" : '<span class="muted small">Rest</span>')}</div>`;
+  const kinds = { learn: "Learn", recall: "Active recall", practice: "Practice", mock: "Timed mock", "final-review": "Final review", deliverable: "Deliverable" };
+  return `<div class="blocks">${d.exams.map((e) => `<span class="block exam">${esc(e)} exam</span>`).join("")}${(d.deadlines || []).map((e) => `<span class="block due">Due: ${esc(e.split(" — ")[0])}</span>`).join("")}${d.blocks.map((b) => `<span class="block ${b.kind === "deliverable" ? "deliv" : ""}"><b>${esc(b.course)}</b> · ${esc(b.kind === "deliverable" ? b.label.split(":")[0].split(" — ")[0] : kinds[b.kind] || b.kind)} · <span class="num">${b.hours} h</span></span>`).join("") || (d.exams.length ? "" : '<span class="muted small">Rest</span>')}</div>`;
 }
 
 function courseDetail(c) {
@@ -563,3 +563,45 @@ function cgpaView() {
     <p class="src">Pass/fail (no grade points): ${g.passFail.map((p) => esc(p[2])).join(", ")}.</p></div></div>
   <div class="spacer"></div>${g.caveats.map((c) => `<div class="callout">${esc(c)}</div>`).join('<div class="spacer"></div>')}`;
 }
+
+// ── CGPA Maximizer ───────────────────────────────────────────────────────────
+views.maximize = async () => {
+  const m = await api("/api/maximize");
+  if (m.status !== "ok") return `<h1>CGPA Maximizer</h1><div class="callout">Load your grades first (CGPA Intelligence).</div>`;
+  const left = (h) => h == null ? "" : h < 0 ? "passed" : h < 48 ? `${Math.round(h)} h left` : `${Math.round(h / 24)} days left`;
+  const tag = { verify: '<span class="tag warn">verify now</span>', open: '<span class="tag pending">open</span>', passed: '<span class="tag">deadline passed</span>', info: '<span class="tag">info</span>' };
+  const vi = m.termVi, gpas = Object.keys(vi[0].byGpa);
+  const bar = (p) => `<div class="pbar"><span style="width:${100 - p.median}%"></span></div>`;
+  return `<h1>CGPA Maximizer</h1>
+  <p class="sub">Where your next hour moves your CGPA most, based on what is still open, how you have actually scored by assessment type, and the credit maths. Sources: ${esc(m.source)}.</p>
+  <section class="grid g4">
+    <div class="panel kpi"><div class="label">CGPA now</div><div class="value num">${m.current.toFixed(2)}</div><div class="hint">all graded courses</div></div>
+    <div class="panel kpi"><div class="label">Expected after this term</div><div class="value num">${m.expected.cgpa.toFixed(2)}</div><div class="hint">range ${m.expected.cgpaRange.map((v) => v.toFixed(2)).join("–")}</div></div>
+    <div class="panel kpi"><div class="label">One grade step, any course now</div><div class="value num">+${m.step.toFixed(3)}</div><div class="hint">e.g. B → B+ in a 3-credit course</div></div>
+    <div class="panel kpi"><div class="label">+1 grade point across Term VI</div><div class="value num">+${(vi.find((x) => x.credits === 15).byGpa["6"] - vi.find((x) => x.credits === 15).byGpa["5"]).toFixed(2)}</div><div class="hint">15 credits at B+ instead of B</div></div>
+  </section><div class="spacer"></div>
+
+  <div class="panel"><header><div><h2>1 · Do these, in this order</h2><p>open weight × how soon it's due; each grade step anywhere is worth ${m.step.toFixed(3)} CGPA</p></div></header><div class="body">
+    ${m.items.map((it, i) => `<div class="act ${it.status}"><div class="act-h"><span class="num muted">${i + 1}</span><b>${esc(it.course)} · ${esc(it.item)}</b> ${tag[it.status] || ""} ${it.weight ? `<span class="chip">${it.weight}% of course</span>` : ""}<span class="muted small">${esc(it.dueText)}${it.hoursLeft != null ? " · " + esc(left(it.hoursLeft)) : ""}</span></div>
+      <ul>${it.actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>${it.weightNote ? `<p class="src">${esc(it.weightNote)}</p>` : ""}<p class="src">Source: ${esc(it.source)}</p></div>`).join("")}
+  </div></div><div class="spacer"></div>
+
+  <section class="grid g2">
+    <div class="panel"><header><div><h2>2 · How you actually score</h2><p>median position in class by assessment type (Courseweb ranks); longer bar = closer to the top</p></div></header><div class="body">
+      <table><tbody>${m.profile.map((p) => `<tr><td>${esc(p.label)}<div class="small muted">${p.n} graded · best top ${p.best}% · worst bottom ${100 - p.worst}%</div></td><td style="width:45%">${bar(p)}</td><td class="r num">top ${p.median}%</td></tr>`).join("")}</tbody></table>
+      <details class="small"><summary>Every component used</summary><p>${m.profile.map((p) => `<b>${esc(p.label)}:</b> ${p.items.map(esc).join(" · ")}`).join("<br>")}</p></details>
+    </div></div>
+    <div class="panel"><header><h2>3 · What that means</h2></header><div class="body"><ol>
+      <li><b>Exams are your weakest format</b> (median bottom quarter) and carry 40–50% of ECS and IMC this week. The biggest CGPA lever right now is exam technique: timed mocks, answer every question, framework first, numerical first in IMC.</li>
+      <li><b>Class tests are your strongest.</b> Short, focused recall works for you, so drill flashcards and numericals in short bursts rather than long reading sessions.</li>
+      <li><b>Individual assignments swing from top 10% to bottom 15%.</b> When you invest, you score near the top. Never submit a minimum-effort version: start early and write to the rubric headings.</li>
+      <li><b>Participation is consistently low</b> (one 0/20). It's 5–20% of most courses and the cheapest marks there are: one prepared point per class, early in the term.</li>
+    </ol></div></div>
+  </section><div class="spacer"></div>
+
+  <div class="panel"><header><div><h2>4 · Term VI is the biggest lever left</h2><p>final CGPA by Term VI credits × Term VI GPA, starting from the expected position after this term</p></div></header><div class="body scroll-x">
+    <table><thead><tr><th>Term VI credits</th>${gpas.map((g) => `<th class="r">GPA ${g} (${({ 4: "B−", 5: "B", 6: "B+", 7: "A−" })[g]})</th>`).join("")}</tr></thead><tbody>
+    ${vi.map((r) => `<tr><td class="num">${r.credits}${r.credits === m.creditsShort || (m.creditsShort && r.credits === Math.max(9, m.creditsShort)) ? ' <span class="tag warn">minimum</span>' : ""}</td>${gpas.map((g) => `<td class="r num">${r.byGpa[g].toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p class="src">Moving Term VI from a B to a B+ average adds about 0.15 to your final CGPA, roughly four times what any single end-term grade step does now. Term VI rules: min 9, max 18 credits; check the Year-2 total on the CGPA page${m.creditsShort ? ` (currently ${m.creditsShort} short of 42)` : ""}. When your Term VI courses are confirmed, tell me and I'll set up the same evaluation tracking and prep for each from day one.</p>
+  </div></div>`;
+};

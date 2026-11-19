@@ -74,7 +74,18 @@ def priorities(courses: list[CourseInput], today: date) -> list[Priority]:
 class Block:
     course: str
     hours: float
-    kind: str  # "learn" | "recall" | "practice" | "mock" | "final-review"
+    kind: str  # "learn" | "recall" | "practice" | "mock" | "final-review" | "deliverable"
+    label: str = ""
+
+
+@dataclass
+class Task:
+    """A fixed deliverable (project, presentation, note) with its own deadline and an hours estimate."""
+
+    course: str
+    title: str
+    due: datetime
+    hours: float
 
 
 @dataclass
@@ -83,14 +94,38 @@ class Day:
     hours: float
     blocks: list[Block] = field(default_factory=list)
     exams: list[str] = field(default_factory=list)
+    deadlines: list[str] = field(default_factory=list)
 
 
-def plan(courses: list[CourseInput], start: date, hours_per_day: dict[date, float] | float = 6.0) -> list[Day]:
+def _task_hours(tasks: list[Task], d: date, hrs: float, done: dict[int, float]) -> list[Block]:
+    """Spread each unfinished task evenly over the days left before its deadline (due-day counts only if due after 2 PM).
+    Deliverables take at most half of any day so exam preparation never stops."""
+    blocks, budget = [], hrs * 0.5
+    for i, t in enumerate(sorted(tasks, key=lambda t: t.due)):
+        left = t.hours - done.get(i, 0.0)
+        last_day = t.due.date() if t.due.hour >= 14 else t.due.date() - timedelta(days=1)
+        if left <= 0 or d > last_day or budget <= 0:
+            continue
+        days_avail = (last_day - d).days + 1
+        h = round(min(left / days_avail if days_avail > 1 else left, budget), 1)
+        if h >= 0.5:
+            blocks.append(Block(t.course, h, "deliverable", t.title))
+            done[i] = done.get(i, 0.0) + h
+            budget -= h
+    return blocks
+
+
+def plan(
+    courses: list[CourseInput], start: date, hours_per_day: dict[date, float] | float = 6.0, tasks: list[Task] | None = None
+) -> list[Day]:
     """Allocate study hours day by day until the last exam.
 
-    Rules: a course is studied only on days before its exam; on the eve of an exam that course gets at least 60%
-    of the day (final review + mock); remaining hours split by priority score recomputed for each day.
+    Rules: fixed deliverables are scheduled first (spread before their deadlines, ≤ 50% of a day); a course is studied
+    only on days before its exam; on the eve of an exam that course gets at least 60% of the remaining hours (final
+    review + mock); remaining hours split by priority score recomputed for each day.
     """
+    tasks = tasks or []
+    done: dict[int, float] = {}
     exams = [c for c in courses if c.exam_at is not None]
     if not exams:
         return []
@@ -100,6 +135,10 @@ def plan(courses: list[CourseInput], start: date, hours_per_day: dict[date, floa
     while d <= last:
         hrs = hours_per_day.get(d, 6.0) if isinstance(hours_per_day, dict) else hours_per_day
         day = Day(d, hrs, exams=[c.code for c in exams if c.exam_at.date() == d])  # type: ignore[union-attr]
+        day.deadlines = [f"{t.course}: {t.title}" for t in tasks if t.due.date() == d]
+        if hrs > 0:
+            day.blocks.extend(_task_hours(tasks, d, hrs, done))
+            hrs = round(hrs - sum(b.hours for b in day.blocks), 1)
         upcoming = [c for c in exams if c.exam_at.date() > d or (c.exam_at.date() == d and c.exam_at.hour >= 14)]  # type: ignore[union-attr]
         if upcoming and hrs > 0:
             eve = [c for c in upcoming if (c.exam_at.date() - d).days <= 1]  # type: ignore[union-attr]

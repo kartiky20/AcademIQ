@@ -151,6 +151,17 @@ create table if not exists mock_attempt (
   detail      text
 );
 
+create table if not exists task (
+  id          integer primary key,
+  course_code text not null,                 -- may be a course without an exam (not in course table)
+  title       text not null,
+  due_at      text not null,
+  hours       real not null check (hours > 0),
+  weight      real,
+  source      text,
+  done        integer not null default 0
+);
+
 create table if not exists audit_log (
   id     integer primary key,
   at     text not null default (datetime('now')),

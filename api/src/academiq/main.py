@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
 from academiq import db
+from academiq import service
 from academiq.service import course_view, dashboard
 
 WEB = Path(__file__).resolve().parents[3] / "web"
@@ -193,6 +194,12 @@ def add_attempt(code: str, body: Attempt) -> dict:
 def list_attempts(code: str) -> list[dict]:
     with db.tx() as c:
         return [dict(r) for r in c.execute("select * from mock_attempt where course_code = ? order by started_at desc", (code,))]
+
+
+@app.get("/api/maximize")
+def maximize() -> dict:
+    with db.tx() as c:
+        return service.maximize_view(c)
 
 
 @app.get("/api/sources")

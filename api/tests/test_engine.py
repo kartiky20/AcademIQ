@@ -140,3 +140,19 @@ class TestLeitner:
             assert s["mastery"] == 0.5 and s["boxes"][4] == 1 and s["topics"][0]["topic"] == "B"
             assert s["due"] == []  # card 0 due in 4 days; card 1 due in 2 minutes
             assert prep.sync_prep_level(c, "X") == 0.5
+
+
+class TestTasks:
+    def test_deliverable_is_spread_before_deadline_and_capped(self):
+        from academiq.engine.priority import Task
+
+        ecs = CourseInput("EC-235", "ECS", 3, 0.5, datetime(2026, 11, 23, 18), closed_book=False, prep_level=0.3)
+        t = Task("BC-222", "Group project", datetime(2026, 11, 22, 9), 6)
+        days = plan([ecs], date(2026, 11, 19), 8.0, [t])
+        by = {d.date: d for d in days}
+        hours = {d: sum(b.hours for b in by[d].blocks if b.kind == "deliverable") for d in by}
+        assert abs(sum(hours.values()) - 6) < 0.15  # all task hours scheduled
+        assert hours[date(2026, 11, 22)] == 0 and hours[date(2026, 11, 19)] > 0  # due at 9 AM → done by the 21st
+        assert all(h <= 4.0 for h in hours.values())  # ≤ 50% of an 8-hour day
+        assert by[date(2026, 11, 22)].deadlines == ["BC-222: Group project"]
+        assert all(sum(b.hours for b in by[d].blocks) <= 8.05 for d in by)  # never exceeds the day

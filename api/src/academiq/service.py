@@ -174,7 +174,13 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
     ]
     hours = float(c.execute("select value from setting where key = 'hours_per_day'").fetchone()[0])
     pr = priorities(inputs, today)
-    days = plan(inputs, today, hours)
+    from academiq.engine.priority import Task
+
+    tasks = [
+        Task(r["course_code"], r["title"], datetime.fromisoformat(r["due_at"]), r["hours"])
+        for r in c.execute("select * from task where done = 0 and due_at >= ?", (today.isoformat(),))
+    ]
+    days = plan(inputs, today, hours, tasks)
     target = float(c.execute("select value from setting where key = 'target_pct'").fetchone()[0])
     return {
         "today": today.isoformat(),
@@ -182,7 +188,7 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
         "courses": courses,
         "priorities": [p.__dict__ for p in pr],
         "plan": [
-            {"date": d.date.isoformat(), "hours": d.hours, "exams": d.exams, "blocks": [b.__dict__ for b in d.blocks]}
+            {"date": d.date.isoformat(), "hours": d.hours, "exams": d.exams, "deadlines": d.deadlines, "blocks": [b.__dict__ for b in d.blocks]}
             for d in days
         ],
         "cgpa": cgpa_view(c),
@@ -294,4 +300,54 @@ def _expected(pending: list[dict], expected: dict, scale: dict, acc_pts: float, 
         "courses": rows,
         "termGpa": round(pts / cr, 2), "termGpaRange": [round(lo / cr, 2), round(hi / cr, 2)],
         "cgpa": round((acc_pts + pts) / total, 2), "cgpaRange": [round((acc_pts + lo) / total, 2), round((acc_pts + hi) / total, 2)],
+    }
+
+
+# ── CGPA Maximizer ──────────────────────────────────────────────────────────
+def maximize_view(c: sqlite3.Connection, now: datetime | None = None) -> dict:
+    import json
+    import statistics
+    from pathlib import Path
+
+    now = now or datetime.now()
+    g = cgpa_view(c)
+    if g.get("status") != "ok":
+        return {"status": "needs_input"}
+    total_now = g["completedCredits"] + sum(p["credits"] for p in g["pending"])
+    step = round(3 / total_now, 3)
+    pts_exp = g["expected"]["cgpa"] * total_now
+
+    # Term VI lever: final CGPA for Term VI credits × Term VI GPA, starting from the expected post-Term-V position
+    need = (g.get("credits") or {}).get("short") or 0
+    vi_credits = sorted({max(9, need), 12, 15, 18})
+    vi = [{"credits": cr, "byGpa": {str(x): round((pts_exp + cr * x) / (total_now + cr), 2) for x in (4, 5, 6, 7)}} for cr in vi_credits]
+
+    # Open items ranked: weight still open × urgency (sooner deadlines first), each with concrete actions
+    items = json.loads((c.execute("select value from setting where key='open_items'").fetchone() or ["[]"])[0])
+    ranked = []
+    for it in items:
+        due = datetime.fromisoformat(it["due"]) if it.get("due") else None
+        hours_left = (due - now).total_seconds() / 3600 if due else None
+        urgency = 0.0 if due is None or hours_left < 0 else 1 / (1 + max(hours_left, 0) / 24)
+        score = round(it["weight"] / 100 * step * 100 * (0.5 + urgency), 3)
+        kind = it.get("kind", "act")
+        status = kind if kind in ("verify", "info") else ("passed" if hours_left is not None and hours_left < 0 else "open")
+        ranked.append({**it, "hoursLeft": None if hours_left is None else round(hours_left, 1), "status": status, "score": score})
+    order = {"verify": 0, "open": 1, "passed": 2, "info": 3}
+    ranked.sort(key=lambda x: (order[x["status"]], -x["score"]))
+
+    # Scoring profile from Courseweb components (rank → position from the top of class, lower is better)
+    rows = json.loads((Path(__file__).resolve().parents[3] / "data" / "records" / "courseweb_components.json").read_text())
+    kinds = {"quiz": "Class tests / quizzes", "project": "Group projects", "assignment": "Individual assignments", "exam": "Mid / end-term exams", "cp": "Class participation"}
+    prof = []
+    for k, label in kinds.items():
+        v = [round(100 * (r - 0.5) / n) for _, _, t, r, n in rows if t == k]
+        if v:
+            prof.append({"type": k, "label": label, "n": len(v), "median": statistics.median(v), "best": min(v), "worst": max(v),
+                         "items": [f"{cs} {comp}: {r}/{n}" for cs, comp, t, r, n in rows if t == k]})
+    prof.sort(key=lambda x: x["median"])
+    return {
+        "status": "ok", "step": step, "current": g["current"], "expected": g["expected"], "termVi": vi, "creditsShort": need,
+        "items": ranked, "profile": prof,
+        "source": "Courseweb grade reports (19 Nov 2026), course outlines, faculty/TA emails",
     }

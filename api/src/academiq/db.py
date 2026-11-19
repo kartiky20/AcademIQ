@@ -182,9 +182,19 @@ def tx() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+MIGRATIONS = (
+    "alter table term_result add column title text",
+    "alter table term_result add column grade text",
+)
+
+
 def init() -> None:
     with tx() as c:
         c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("pragma table_info(term_result)")}
+        for m in MIGRATIONS:
+            if m.split(" add column ")[1].split()[0] not in cols:
+                c.execute(m)
 
 
 def audit(c: sqlite3.Connection, actor: str, action: str, detail: str = "") -> None:

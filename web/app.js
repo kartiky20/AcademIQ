@@ -86,7 +86,7 @@ const views = {
       <section class="grid g4">
         ${D.courses.map((c) => `<div class="panel kpi"><div class="label">${esc(c.code)} secured</div><div class="value num">${pct(c.standing.secured)}</div><div class="hint">of ${pct(c.standing.knownWeight, 0)} graded so far</div></div>`).join("")}
         <div class="panel kpi"><div class="label">Priority today</div><div class="value">${esc(p ? p.code : "—")}</div><div class="hint">${p ? `score ${p.score.toFixed(3)} · see why` : ""}</div></div>
-        <div class="panel kpi"><div class="label">CGPA</div><div class="value">—</div><div class="hint">Needs your past grades · <a href="#/cgpa">add</a></div></div>
+        ${D.cgpa.status === "ok" ? `<div class="panel kpi"><div class="label">CGPA (out of 9)</div><div class="value num">${D.cgpa.current.toFixed(2)}</div><div class="hint">after Term V: ${D.cgpa.afterPending.min.toFixed(2)}–${D.cgpa.afterPending.max.toFixed(2)} · <a href="#/cgpa">details</a></div></div>` : `<div class="panel kpi"><div class="label">CGPA</div><div class="value">—</div><div class="hint">Needs your past grades · <a href="#/cgpa">add</a></div></div>`}
       </section>
       <div class="spacer"></div>
       <section class="grid g2">
@@ -159,11 +159,7 @@ const views = {
         <button class="primary" data-saveprep="${esc(c.code)}" style="margin-left:8px">Save</button>
       </div></div>`).join("")}</div>`,
 
-  cgpa: () => `
-    <h1>CGPA Intelligence</h1>
-    <p class="sub">Credit-weighted cumulative CGPA: Σ(grade points × credits) ÷ Σ credits, never an average of term GPAs.</p>
-    <div class="callout">${esc(D.cgpa.note)} The engine is built and tested (current, min/max achievable, required average for a target). Send me your term-wise grades and credits, or a screenshot of your grade card, and I'll load them with their source.</div>`,
-
+  cgpa: () => cgpaView(),
   sources: async () => {
     const s = await api("/api/sources");
     return `<h1>Sources & audit</h1><p class="sub">Everything AcademIQ knows came from one of these. Facts are never replaced by AI assumptions; conflicts are listed on each course.</p>
@@ -247,7 +243,7 @@ function dayBlocks(d) {
 
 function courseDetail(c) {
   return `<div class="panel"><header><div><h2>${esc(c.code)} · ${esc(c.name)}</h2><p>${esc(c.faculty || "")}</p></div><p>${esc(c.credits)} credits</p></header><div class="body">
-    <div class="grid g3">
+    <div class="grid g4">
       <div><div class="small muted">End-term</div><b>${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}–${esc(fmtTime(c.exam.end))}</b><div class="small">${c.exam.mode === "open_book" ? "Open book" : "Closed book"} · ${esc(c.exam.venue || "")}</div>${c.exam.notes ? `<div class="small muted">${esc(c.exam.notes)}</div>` : ""}<div class="src">${srcLink(c.exam.source)}</div></div>
       <div><div class="small muted">Credits</div><b>${esc(c.credits)}</b><div class="src">${srcLink(c.creditsSource)}</div></div>
       <div><div class="small muted">Evaluation scheme</div><div class="src">${srcLink(c.outlineSource)}</div></div>
@@ -415,9 +411,10 @@ views.exam = async (arg) => {
   // overview
   const fl = code === "MK-211" ? await api(`/api/prep/${code}/flashcards`) : null;
   const days = D.plan.filter((d) => d.blocks.some((b) => b.course === code) || d.exams.includes(code));
-  return head + `<div class="grid g3">
+  return head + `<div class="grid g4">
       <div class="panel kpi"><div class="label">End-term weight</div><div class="value num">${pct(c.standing.endTermWeight, 0)}</div><div class="hint">of the course</div></div>
       <div class="panel kpi"><div class="label">Preparation</div><div class="value num">${Math.round(c.prep.level * 100)}%</div><div class="hint">${fl ? `flashcards ${Math.round(fl.mastery * 100)}% mastered` : "set in Progress Tracker or via mock"}</div></div>
+      <div class="panel kpi"><div class="label">CGPA per grade step</div><div class="value num">±${(D.cgpa.stepPerGrade?.[code] ?? 0).toFixed(2)}</div><div class="hint">e.g. B → B+ in this course</div></div>
       <div class="panel kpi"><div class="label">Study hours planned</div><div class="value num">${days.reduce((s, d) => s + d.blocks.filter((b) => b.course === code).reduce((a, b) => a + b.hours, 0), 0).toFixed(1)} h</div><div class="hint">until the exam</div></div>
     </div><div class="spacer"></div>
     <div class="panel"><header><h2>How to use the days left</h2></header><div class="body">${code === "MK-211" ? `
@@ -455,4 +452,40 @@ function tick() {
   const left = MOCK[MOCKRUN.code].minutes * 60 - (Date.now() - MOCKRUN.start) / 1000;
   const el = $("#mclock"); if (el) el.textContent = left <= 0 ? "time's up" : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
   setTimeout(tick, 1000);
+}
+
+// ── CGPA Intelligence ────────────────────────────────────────────────────────
+function cgpaView() {
+  const g = D.cgpa;
+  if (g.status !== "ok") return `<h1>CGPA Intelligence</h1><div class="callout">${esc(g.note)}</div>`;
+  const [a, b] = g.pending, m = g.matrix;
+  const heat = (v) => { const t = Math.max(0, Math.min(1, (v - g.afterPending.min) / (g.afterPending.max - g.afterPending.min || 1))); return `background:color-mix(in srgb, var(--accent) ${Math.round(t * 55)}%, transparent)`; };
+  const last = g.terms.filter((t) => t.officialCgpa != null).at(-1);
+  return `<h1>CGPA Intelligence</h1>
+  <p class="sub">On IIM Calcutta's 9-point scale (A+ 9 · A 8 · A− 7 · B+ 6 · B 5 · B− 4 · C+ 3 · F 0; pass/fail courses don't count). Credit-weighted: Σ(points × credits) ÷ Σ credits.</p>
+  <section class="grid g4">
+    <div class="panel kpi"><div class="label">Official CGPA</div><div class="value num">${last ? last.officialCgpa.toFixed(2) : "—"}</div><div class="hint">after ${esc(last?.term || "")} · <span class="tag ok">matches our calculation</span></div></div>
+    <div class="panel kpi"><div class="label">With Term V grades out</div><div class="value num">${g.current.toFixed(2)}</div><div class="hint">${g.completedCredits} graded credits</div></div>
+    <div class="panel kpi"><div class="label">After ${esc(a?.code || "")} + ${esc(b?.code || "")}</div><div class="value num">${g.afterPending.min.toFixed(2)}–${g.afterPending.max.toFixed(2)}</div><div class="hint">all F … all A+</div></div>
+    <div class="panel kpi"><div class="label">Each grade step</div><div class="value num">±${(g.stepPerGrade[a?.code] ?? 0).toFixed(2)}</div><div class="hint">CGPA per letter step in a 3-credit end-term course</div></div>
+  </section><div class="spacer"></div>
+  ${m ? `<div class="panel"><header><div><h2>CGPA after Term V, by your two end-term grades</h2><p>rows ${esc(m.rows)} (ECS) · columns ${esc(m.cols)} (IMC)</p></div></header><div class="body scroll-x"><table class="matrix"><thead><tr><th></th>${m.letters.map((l) => `<th class="r">${esc(l)}</th>`).join("")}</tr></thead><tbody>
+    ${m.cells.map((row, i) => `<tr><th>${esc(m.letters[i])}</th>${row.map((v) => `<td class="r num" style="${heat(v)}">${v.toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p class="src">Your term grades so far: mostly B (5) and B+ (6); best term was Term IV (GPA 5.63). Two B+ grades → ${m.cells[3][3].toFixed(2)}; two A− → ${m.cells[2][2].toFixed(2)}.</p></div></div><div class="spacer"></div>` : ""}
+  <section class="grid g2">
+    <div class="panel"><header><h2>What each target needs</h2><p>average across ${g.pending.map((p) => esc(p.code)).join(" + ")}</p></header><div class="body"><table><thead><tr><th>CGPA after Term V</th><th class="r">Average grade points</th><th>Meaning</th></tr></thead><tbody>
+      ${g.targets.map((t) => `<tr><td class="num">${t.target.toFixed(2)}</td><td class="r num">${t.avgPoints == null ? "—" : t.avgPoints.toFixed(2)}</td><td>${t.feasible ? (t.avgPoints <= 0 ? "already secured" : `average ≈ ${esc(t.atLeast)} or better`) : '<span class="muted">not reachable this term</span>'}</td></tr>`).join("")}
+    </tbody></table><p class="src">Reaching 5.0 needs an A− average (e.g. A− + A−, or A + B+). Term VI grades can lift it further.</p></div></div>
+    ${g.credits ? `<div class="panel"><header><h2>Year-2 credit requirements</h2><p>from the rules image you shared</p></header><div class="body"><table><tbody>
+      <tr><td>Term IV (min ${g.credits.rules.termMin["Term IV"]}, incl. IDT)</td><td class="r num">${g.credits.termIV}</td><td>${g.credits.termIV >= g.credits.rules.termMin["Term IV"] ? '<span class="tag ok">met</span>' : '<span class="tag warn">short</span>'}</td></tr>
+      <tr><td>Term V (min ${g.credits.rules.termMin["Term V"]})</td><td class="r num">${g.credits.termV}</td><td>${g.credits.termV >= g.credits.rules.termMin["Term V"] ? '<span class="tag ok">met if you pass ECS and IMC</span>' : '<span class="tag warn">short</span>'}</td></tr>
+      <tr><td><b>Term VI: you need at least</b></td><td class="r num"><b>${g.credits.termVINeeded}</b></td><td>to reach the Year-2 minimum of ${g.credits.rules.year2Min} (Term VI max ${g.credits.rules.termMax["Term VI"]}, incl. any term paper)</td></tr>
+    </tbody></table><p class="src">${esc(g.credits.assumption)} If it doesn't count, Term VI needs ${g.credits.termVINeeded + g.credits.rules.idtCredits}. Term papers don't count toward minimums. If you go on STEP, you need ≥ ${g.credits.rules.stepMinIVplusVI} credits in Terms IV + VI combined.</p></div></div>` : ""}
+  </section><div class="spacer"></div>
+  <div class="panel"><header><h2>Term by term</h2><p>every number from your grade sheet / AMS page</p></header><div class="body scroll-x"><table><thead><tr><th>Term</th><th class="r">Credits</th><th class="r">GPA</th><th class="r">CGPA</th><th>Official</th><th>Courses</th></tr></thead><tbody>
+    ${g.terms.map((t) => `<tr><td>${esc(t.term)}</td><td class="r num">${t.credits}</td><td class="r num">${t.gpa.toFixed(2)}</td><td class="r num">${t.cgpa.toFixed(2)}</td><td>${t.officialGpa != null ? `${t.officialGpa.toFixed(2)} / ${t.officialCgpa.toFixed(2)} ${t.matches ? '<span class="tag ok">✓</span>' : '<span class="tag warn">differs</span>'}` : '<span class="muted small">partial (cut-off screenshot)</span>'}</td>
+      <td class="small">${t.courses.map((c) => `<span title="${esc(c.title)} · ${c.credits} cr · source ${esc(c.source_id)}">${esc(/^T\d/.test(c.course_code) ? c.title.replace(/^Term [IV]+ /, "") : c.course_code)} <b>${esc(c.grade)}</b></span>`).join(" · ")}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="src">Pass/fail (no grade points): ${g.passFail.map((p) => esc(p[2])).join(", ")}.</p></div></div>
+  <div class="spacer"></div>${g.caveats.map((c) => `<div class="callout">${esc(c)}</div>`).join('<div class="spacer"></div>')}`;
 }

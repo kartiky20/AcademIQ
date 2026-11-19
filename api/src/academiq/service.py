@@ -176,7 +176,6 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
     pr = priorities(inputs, today)
     days = plan(inputs, today, hours)
     target = float(c.execute("select value from setting where key = 'target_pct'").fetchone()[0])
-    terms = c.execute("select count(*) from term_result").fetchone()[0]
     return {
         "today": today.isoformat(),
         "settings": {"hoursPerDay": hours, "targetPct": target},
@@ -186,10 +185,88 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
             {"date": d.date.isoformat(), "hours": d.hours, "exams": d.exams, "blocks": [b.__dict__ for b in d.blocks]}
             for d in days
         ],
-        "cgpa": {
-            "status": "needs_input" if terms == 0 else "ok",
-            "note": "Add your past term grades and credits (or the official grade-point scale) to compute CGPA. "
-            "None were found in your email.",
-        },
+        "cgpa": cgpa_view(c),
         "dataGaps": [g for v in courses for g in v["gaps"]],
+    }
+
+
+# ── CGPA intelligence (from past results + pending end-term courses) ─────────
+def cgpa_view(c: sqlite3.Connection) -> dict:
+    import json
+    from decimal import Decimal as Dec
+
+    from academiq.engine.grades import CourseResult, cgpa, cgpa_outlook, required_average_points
+
+    rows = [dict(r) for r in c.execute("select rowid, * from term_result order by rowid")]
+    if not rows:
+        return {"status": "needs_input", "note": "Add your past term grades and credits to compute CGPA."}
+    scale = {r["letter"]: float(r["points"]) for r in c.execute("select letter, points from grade_band order by points desc")}
+    rec = json.loads((c.execute("select value from setting where key='records'").fetchone() or ["{}"])[0])
+    graded_codes = {r["course_code"] for r in rows}
+    pending = [dict(r) for r in c.execute("select code, name, credits from course order by exam_at") if r["code"] not in graded_codes]
+
+    terms: list[dict] = []
+    for r in rows:
+        if not terms or terms[-1]["term"] != r["term"]:
+            terms.append({"term": r["term"], "courses": []})
+        terms[-1]["courses"].append(r)
+    acc_pts = acc_cr = 0.0
+    out_terms = []
+    for t in terms:
+        cr = sum(x["credits"] for x in t["courses"])
+        pts = sum(x["credits"] * x["points"] for x in t["courses"])
+        acc_pts, acc_cr = acc_pts + pts, acc_cr + cr
+        off = rec.get("official", {}).get(t["term"], {})
+        out_terms.append({
+            "term": t["term"], "credits": cr, "gradePoints": pts, "gpa": round(pts / cr, 3), "cgpa": round(acc_pts / acc_cr, 3),
+            "officialGpa": off.get("gpa"), "officialCgpa": off.get("cgpa"),
+            "matches": off == {} or (abs(pts / cr - off["gpa"]) <= 0.0051 and abs(acc_pts / acc_cr - off["cgpa"]) <= 0.0051),
+            "courses": [{k: x[k] for k in ("course_code", "title", "credits", "grade", "points", "source_id")} for x in t["courses"]],
+        })
+
+    results = [CourseResult(r["course_code"], Dec(str(r["credits"])), Dec(str(r["points"]))) for r in rows]
+    results += [CourseResult(p["code"], Dec(str(p["credits"])), None) for p in pending]
+    hi, lo = Dec(str(max(scale.values()))), Dec(str(min(scale.values())))
+    o = cgpa_outlook(results, lo, hi)
+    total = float(o.completed_credits + o.remaining_credits)
+    letters = [g for g in scale if g != "F"] + ["F"]
+    matrix = None
+    if len(pending) == 2:
+        a, b = pending
+        matrix = {
+            "rows": a["code"], "cols": b["code"], "letters": letters,
+            "cells": [[round((acc_pts + a["credits"] * scale[x] + b["credits"] * scale[y]) / total, 2) for y in letters] for x in letters],
+        }
+    targets = []
+    for t in (4.9, 5.0, 5.25, 5.5, 6.0):
+        need = required_average_points(results, Dec(str(t)))
+        nf = float(need) if need is not None else None
+        letter = next((g for g in reversed(letters[:-1]) if scale[g] >= nf), None) if nf is not None and nf <= max(scale.values()) else None
+        targets.append({"target": t, "avgPoints": nf, "atLeast": letter if nf is not None and nf > 0 else "any pass",
+                        "feasible": nf is not None and nf <= max(scale.values())})
+
+    rules = rec.get("rules", {})
+    by_term = {t["term"]: t["credits"] for t in out_terms}
+    t4 = by_term.get("Term IV", 0) + rules.get("idtCredits", 0)
+    t5 = by_term.get("Term V", 0) + sum(p["credits"] for p in pending)
+    need_vi = max(rules.get("termMin", {}).get("Term VI", 0), rules.get("year2Min", 0) - t4 - t5) if rules else None
+    return {
+        "status": "ok",
+        "official": rec.get("official", {}),
+        "current": float(cgpa(results) or 0),
+        "completedCredits": float(o.completed_credits),
+        "pending": pending,
+        "afterPending": {"min": float(o.min_possible), "max": float(o.max_possible)},
+        "stepPerGrade": {p["code"]: round(p["credits"] / total, 3) for p in pending},
+        "terms": out_terms,
+        "matrix": matrix,
+        "targets": targets,
+        "scale": scale,
+        "passFail": rec.get("passFail", []),
+        "credits": {"rules": rules, "termIV": t4, "termV": t5, "termVINeeded": need_vi,
+                    "assumption": f"Term IV counts the pass/fail IDT as {rules.get('idtCredits')} credits (rule: mandatory 3-credit IDT); the result page shows it as 0.00."} if rules else None,
+        "caveats": [
+            "Term V list in the screenshot is cut off at the bottom: if more Term V courses are already graded, the projections shift slightly. Send the rest of the page to fix.",
+            "Grades are relative; the % needed for each letter grade is not published, so marks can't be converted to a grade.",
+        ],
     }

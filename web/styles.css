@@ -133,3 +133,6 @@ a.chip:hover { text-decoration: none; border-color: var(--accent); }
 .fa { font-size: 15px; padding: 14px 16px; border-radius: 10px; background: var(--accent-soft); margin-bottom: 16px; line-height: 1.55; }
 
 nav.tabs { flex-direction: row; flex: none; gap: 4px; }
+.tag.ok { color: var(--known); }
+.tag.warn { color: var(--conflict); }
+table.matrix td, table.matrix th { padding: 6px 8px; }

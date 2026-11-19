@@ -169,6 +169,30 @@ def flashcard_review(code: str, body: Review) -> dict:
         return out
 
 
+class TopicConf(BaseModel):
+    confidence: int = Field(ge=0, le=3)
+
+
+@app.get("/api/prep/{code}/topics")
+def get_topics(code: str) -> dict:
+    from academiq.prep import topics
+
+    with db.tx() as c:
+        return topics(c, code)
+
+
+@app.put("/api/prep/{code}/topics/{topic_id}")
+def put_topic(code: str, topic_id: str, body: TopicConf) -> dict:
+    from academiq.prep import set_topic, sync_prep_level, topics
+
+    with db.tx() as c:
+        if topic_id not in {t["id"] for t in topics(c, code)["topics"]}:
+            raise HTTPException(404, "unknown topic")
+        set_topic(c, code, topic_id, body.confidence)
+        db.audit(c, "student", "topic.set", f"{code} {topic_id} {body.confidence}")
+        return {"ok": True, "prepLevel": sync_prep_level(c, code)}
+
+
 class Attempt(BaseModel):
     kind: str = Field(pattern="^(mock|numerical)$")
     startedAt: str

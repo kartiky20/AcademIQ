@@ -156,3 +156,29 @@ class TestTasks:
         assert all(h <= 4.0 for h in hours.values())  # ≤ 50% of an 8-hour day
         assert by[date(2026, 11, 22)].deadlines == ["BC-222: Group project"]
         assert all(sum(b.hours for b in by[d].blocks) <= 8.05 for d in by)  # never exceeds the day
+
+
+class TestTopics:
+    def test_topic_confidence_blends_into_prep(self, tmp_path):
+        import json
+
+        from academiq import db, prep
+
+        db.DB_PATH = tmp_path / "t2.db"
+        db.init()
+        with db.tx() as c:
+            c.execute("insert into course (code, name, term) values ('X', 'x', 't')")
+            c.execute("insert into prep (course_code) values ('X')")
+            c.execute("insert into derived (course_code, kind, title, body_md, cites, generated_by) values ('X','learn_guide','g',?,'[]','t')",
+                      (json.dumps([{"id": "a"}, {"id": "b"}]),))
+            c.execute("insert into derived (course_code, kind, title, body_md, cites, generated_by) values ('X','flashcards','f',?,'[]','t')",
+                      (json.dumps([{"t": "A", "q": "q", "a": "a", "c": "1"}]),))
+            assert prep.topics(c, "X")["next"] == ["a", "b"]
+            prep.set_topic(c, "X", "a", 3)
+            t = prep.topics(c, "X")
+            assert t["coverage"] == 0.5 and t["next"] == ["b"]
+            # cards 0, topics 0.5, no mock → (0×0.35 + 0.5×0.35) / 0.70 = 0.25
+            assert prep.sync_prep_level(c, "X") == 0.25
+            import pytest
+            with pytest.raises(ValueError):
+                prep.set_topic(c, "X", "a", 5)

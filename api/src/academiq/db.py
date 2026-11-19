@@ -151,6 +151,15 @@ create table if not exists mock_attempt (
   detail      text
 );
 
+create table if not exists topic_status (
+  course_code text not null,
+  topic_id    text not null,
+  confidence  integer not null check (confidence between 0 and 3),  -- 0 not started, 1 shaky, 2 okay, 3 solid
+  reviews     integer not null default 0,
+  updated_at  text not null default (datetime('now')),
+  primary key (course_code, topic_id)
+);
+
 create table if not exists task (
   id          integer primary key,
   course_code text not null,                 -- may be a course without an exam (not in course table)

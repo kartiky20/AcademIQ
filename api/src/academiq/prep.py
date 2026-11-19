@@ -54,9 +54,47 @@ def state(c: sqlite3.Connection, code: str, now: datetime | None = None) -> dict
         "mastery": round(mastery, 3),
         "seen": round(seen, 3),
         "latestMock": dict(mock) if mock else None,
-        "derivedPrep": round(0.6 * mastery + 0.4 * (mock["score_pct"] / 100) if mock else mastery, 3),
+        "derivedPrep": _blend(mastery, _topic_coverage(c, code), mock["score_pct"] / 100 if mock else None),
         "topics": weak,
     }
+
+
+def _topic_coverage(c: sqlite3.Connection, code: str) -> float | None:
+    r = c.execute("select body_md from derived where course_code = ? and kind = 'learn_guide' order by id desc limit 1", (code,)).fetchone()
+    if not r:
+        return None
+    ids = [t["id"] for t in json.loads(r["body_md"])]
+    conf = {x["topic_id"]: x["confidence"] for x in c.execute("select topic_id, confidence from topic_status where course_code = ?", (code,))}
+    return sum(conf.get(i, 0) for i in ids) / (3 * len(ids)) if ids else None
+
+
+def _blend(cards: float, topics: float | None, mock: float | None) -> float:
+    """Preparation = weighted mix of flashcard mastery (0.35), topic confidence (0.35) and latest mock (0.30); missing parts drop out."""
+    parts = [(cards, 0.35), (topics, 0.35), (mock, 0.30)]
+    have = [(v, w) for v, w in parts if v is not None]
+    return round(sum(v * w for v, w in have) / sum(w for _, w in have), 3)
+
+
+def topics(c: sqlite3.Connection, code: str) -> dict:
+    r = c.execute("select body_md from derived where course_code = ? and kind = 'learn_guide' order by id desc limit 1", (code,)).fetchone()
+    guide = json.loads(r["body_md"]) if r else []
+    st = {x["topic_id"]: dict(x) for x in c.execute("select * from topic_status where course_code = ?", (code,))}
+    out = [{**t, "confidence": st.get(t["id"], {}).get("confidence", 0), "reviews": st.get(t["id"], {}).get("reviews", 0),
+            "updated_at": st.get(t["id"], {}).get("updated_at")} for t in guide]
+    # Revise next: lowest confidence first, then least recently touched, then guide order
+    nxt = sorted(out, key=lambda t: (t["confidence"], t["updated_at"] or "", guide.index(next(g for g in guide if g["id"] == t["id"]))))
+    return {"topics": out, "next": [t["id"] for t in nxt if t["confidence"] < 3][:3],
+            "coverage": _topic_coverage(c, code), "counts": {k: sum(1 for t in out if t["confidence"] == k) for k in range(4)}}
+
+
+def set_topic(c: sqlite3.Connection, code: str, topic_id: str, confidence: int) -> None:
+    if not 0 <= confidence <= 3:
+        raise ValueError("confidence must be 0–3")
+    c.execute(
+        "insert into topic_status (course_code, topic_id, confidence, reviews) values (?,?,?,1) on conflict(course_code, topic_id) "
+        "do update set confidence = excluded.confidence, reviews = reviews + 1, updated_at = datetime('now')",
+        (code, topic_id, confidence),
+    )
 
 
 def review(c: sqlite3.Connection, code: str, idx: int, grade: str, now: datetime | None = None) -> dict:

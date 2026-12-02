@@ -240,6 +240,22 @@ def agenda() -> dict:
         return agenda_view(c)
 
 
+@app.get("/api/prereads")
+def prereads(day: str | None = None) -> dict:
+    """Pre-reading summaries for every class on a day (default today, IST)."""
+    from datetime import date as _date
+
+    from academiq.agenda import prereads as _prereads
+    from academiq.service import today_ist
+
+    try:
+        d = _date.fromisoformat(day) if day else today_ist()
+    except ValueError:
+        raise HTTPException(422, "day must be YYYY-MM-DD") from None
+    with db.tx() as c:
+        return _prereads(c, d)
+
+
 @app.get("/api/sessions/{code:path}")
 def sessions(code: str) -> dict:
     """Full session calendar of one course: numbered meetings with plan, readings and brief."""

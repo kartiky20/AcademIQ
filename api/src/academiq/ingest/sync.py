@@ -110,6 +110,20 @@ def load(bundle: dict) -> dict:
             )
             stats["briefs"] += 1
 
+        for s in bundle.get("summaries", []):
+            if not _known(c, s["course"]):
+                stats["skipped"].append(f"summary {s['course']} {s.get('title')}: unknown course")
+                continue
+            c.execute(
+                "insert into reading_summary (course_code, session_no, title, kind, basis, read_minutes, body_md, source_ref, "
+                "generated_by) values (?,?,?,?,?,?,?,?,?) on conflict(course_code, session_no, title) do update set kind=excluded.kind, "
+                "basis=excluded.basis, read_minutes=excluded.read_minutes, body_md=excluded.body_md, source_ref=excluded.source_ref, "
+                "generated_by=excluded.generated_by, created_at=datetime('now')",
+                (s["course"], s["session"], s["title"], s.get("kind", "reading"), s.get("basis", "full_text"), s.get("read_minutes"),
+                 s["body_md"], s.get("source_ref"), s.get("generated_by", "claude")),
+            )
+            stats["summaries"] = stats.get("summaries", 0) + 1
+
         for g in bundle.get("grading", []):
             code = _known(c, g["course"])
             if not code:
@@ -161,7 +175,10 @@ def context(days: int = 4) -> dict:
                     "readings": [r["title"] for r in (b["plan"] or {}).get("readings", [])],
                     "has_brief": bool(b["brief"]), "session_confirmed": b["sessionConfirmed"]}
                    for b in upcoming(c, days=days)]
-    return {"term": term, "last_gmail_sync": last, "courses": courses, "known_items": items, "upcoming_classes": classes}
+        summarised = [f"{r[0]} S{r[1]}: {r[2]}" for r in c.execute(
+            "select course_code, session_no, title from reading_summary where created_at > datetime('now', '-30 days')")]
+    return {"term": term, "last_gmail_sync": last, "courses": courses, "known_items": items, "upcoming_classes": classes,
+            "summarised_titles": summarised}
 
 
 def main() -> None:

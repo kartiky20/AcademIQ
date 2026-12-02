@@ -9,7 +9,7 @@ const api = async (path, opts = {}) => {
 };
 
 const NAV = [
-  ["Today", [["#/", "Academic Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
+  ["Today", [["#/", "Academic Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/prereads", "Pre-reads for the day"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
   ["Term VI", [["#/timetable", "Timetable & grading"], ["#/courses", "My Term VI courses"]]],
   ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA Intelligence"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
   ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"]]],
@@ -279,6 +279,7 @@ function classCard(b, open) {
       ${b.plan ? `${b.plan.topics ? `<p class="small">${esc(b.plan.topics)}</p>` : ""}<p class="small muted">Format: ${esc(b.plan.activity || "—")}</p>` : `<p class="muted small">No session plan for this slot.</p>`}
       ${reads.length ? `<h3>Before class</h3><ul class="checks">${reads.map((r) => `<li class="${r.optional ? "muted" : ""}"><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> ${esc(r.title)}${r.optional ? " <span class=\"small\">(optional)</span>" : ""}${r.itemId ? ` <span class="small">· <a href="${esc(r.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">sent by email</a></span>` : ""}</li>`).join("")}</ul>` : ""}
       ${b.items.length ? `<h3>From email / Courseweb</h3><ul class="checks">${b.items.map((i) => `<li><span class="tag calc">${esc(KIND[i.kind] || i.kind)}</span> ${esc(i.title)}${i.detail ? `<div class="small muted">${esc(i.detail)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+      ${reads.length ? `<p class="small"><a href="#/prereads/${esc(b.date)}">Pre-read summaries for ${esc(relDay(b.date).toLowerCase())} →</a></p>` : ""}
       ${b.brief ? `<h3>Prep brief</h3><div class="doc small-doc">${md(b.brief.body_md)}</div><p class="src">AI-written by ${esc(b.brief.generated_by)}, ${esc(b.brief.created_at.slice(0, 10))}. Verify the facts against the reading.</p>` : ""}
       <h3>Scoring here</h3>
       <p class="small">${b.grading.map((g) => `${esc(g.name)} <b>${g.weight}%</b>${g.status !== "confirmed" ? ` <span class="tag estimated">${esc(g.status)}</span>` : ""}`).join(" · ")}</p>
@@ -308,6 +309,47 @@ views.agenda = async () => {
         </tbody></table><p class="src">Weights from the course outlines. MK-218 is last year's outline (CP is bundled with quizzes and assignments at 30%).</p></div></div>
       </div>
     </div>`;
+};
+// ── Pre-reads for the day: structured summary of every case/reading ──────
+const BASIS = {
+  full_text: ["From the full text", "ok"],
+  partial_text: ["From part of the text", "estimated"],
+  general_knowledge: ["Primer: assigned text not seen", "estimated"],
+};
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
+views.prereads = async (day) => {
+  day = day || isoDay(new Date());
+  const P = await api(`/api/prereads?day=${day}`);
+  const nRead = P.classes.reduce((s, c) => s + c.total, 0), nSum = P.classes.reduce((s, c) => s + c.summarised, 0);
+  const mins = P.classes.reduce((s, c) => s + c.readMinutes, 0);
+  const nav = `<div class="row pr-nav"><a class="chip" href="#/prereads/${shiftDay(day, -1)}">← Previous day</a>
+    <a class="chip ${day === isoDay(new Date()) ? "on" : ""}" href="#/prereads/${isoDay(new Date())}">Today</a>
+    <a class="chip" href="#/prereads/${shiftDay(day, 1)}">Next day →</a>
+    <input type="date" id="prday" value="${esc(day)}" aria-label="Pick a day" /> <button id="prprint" class="btn sm ghost">Print / save as PDF</button></div>`;
+  const head = `<h1>Pre-reads · ${esc(fmtDate(day, { weekday: "long", day: "numeric", month: "long" }))}</h1>
+    <p class="sub">Every case and reading for the day's classes, summarised the same way: the one-line takeaway, why it's assigned, the argument step by step, numbers to remember, critique, and what to say in class.</p>${nav}`;
+  if (!P.classes.length) return head + `<div class="panel empty">No classes on this day.</div>`;
+  const toc = `<div class="grid g4 tight pr-kpis">
+      <div class="panel kpi"><div class="label">Classes</div><div class="value num">${P.classes.length}</div></div>
+      <div class="panel kpi"><div class="label">Pre-reads</div><div class="value num">${nRead}</div><div class="hint">${nSum} summarised</div></div>
+      <div class="panel kpi"><div class="label">Reading time</div><div class="value num">${mins ? "~" + mins + " min" : "—"}</div><div class="hint">originals, required only</div></div>
+      <div class="panel kpi"><div class="label">Summary time</div><div class="value num">~${Math.max(5, nSum * 4)} min</div><div class="hint">to go through this page</div></div>
+    </div>
+    <nav class="panel pr-toc"><div class="body"><b>On this page</b><ol>${P.classes.map((c, i) => `<li><a href="javascript:void(0)" data-jump="pr-c${i}">${esc(c.start)} · ${esc(c.code)}${c.session ? " S" + c.session : ""}: ${esc(c.plan ? c.plan.title : c.name)}</a> <span class="muted small">${c.summarised}/${c.total} summarised</span></li>`).join("")}</ol></div></nav>`;
+  const card = (r) => {
+    const s = r.summary, b = s ? BASIS[s.basis] : null;
+    return `<details class="panel pr-card" ${s ? "open" : ""}><summary><div><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> <b>${esc(r.title)}</b>
+        ${r.optional ? ' <span class="small muted">(optional)</span>' : ""}</div>
+        <div class="small">${s ? `<span class="tag ${b[1]}">${esc(b[0])}</span>${s.read_minutes ? ` · original ≈ ${s.read_minutes} min` : ""}` : '<span class="tag pending">Not summarised yet</span> <span class="muted">the text hasn\'t been shared (email, Drive or Courseweb). The next sync adds it once it arrives.</span>'}</div></summary>
+      ${s ? `<div class="body doc pr-body">${md(s.body_md)}<p class="src">${esc(s.generated_by)} · ${esc(s.created_at.slice(0, 10))}${s.source_ref ? " · source: " + esc(s.source_ref) : ""}. AI-written; check key facts against the original.</p></div>` : ""}</details>`;
+  };
+  return head + toc + P.classes.map((c, i) => `<section id="pr-c${i}" class="pr-class">
+      <h2 class="sec">${esc(c.start)} · ${esc(c.code)} ${c.session ? "S" + c.session + (c.sessionConfirmed ? "" : "?") : ""} · ${esc(c.room || "")}</h2>
+      <div class="pr-class-h"><b>${esc(c.plan ? c.plan.title : c.name)}</b>${c.plan && c.plan.topics ? `<div class="small muted">${esc(c.plan.topics)}</div>` : ""}
+        <div class="small">${c.cp.weight ? `Class participation ${c.cp.weight}% · ` : ""}${c.plan && c.plan.deliverable ? `<b>Due: ${esc(c.plan.deliverable)}</b> · ` : ""}<a href="#/agenda">Class brief →</a></div></div>
+      ${c.readings.length ? c.readings.map(card).join("") : `<div class="panel empty">No pre-reading listed for this session.${c.plan && c.plan.activity ? " Format: " + esc(c.plan.activity) + "." : ""}</div>`}
+    </section>`).join("");
 };
 views.sessions = async (code) => {
   code = code || D.courses[0].code;
@@ -416,6 +458,8 @@ document.addEventListener("click", async (e) => {
     await api("/api/session-dates", { method: "PUT", body: JSON.stringify({ course, session: Number(session), date, start, status: t.dataset.held ? "held" : "cancelled" }) });
     route();
   }
+  if (t.dataset.jump) { document.getElementById(t.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  if (t.id === "prprint") { document.querySelectorAll("details.pr-card").forEach((d) => (d.open = true)); window.print(); }
   if (t.id === "savehpd") { await api("/api/settings", { method: "PUT", body: JSON.stringify({ hoursPerDay: Number($("#hpd").value) }) }); await load(); route(); }
   if (t.dataset.saveprep) {
     const code = t.dataset.saveprep;
@@ -423,6 +467,7 @@ document.addEventListener("click", async (e) => {
     await load(); route();
   }
 });
+document.addEventListener("change", (e) => { if (e.target.id === "prday" && e.target.value) location.hash = `#/prereads/${e.target.value}`; });
 document.addEventListener("input", (e) => { if (e.target.dataset.prep) $(`#pv-${e.target.dataset.prep.replace(/\W/g, "_")}`).textContent = e.target.value + "%"; });
 route();
 
@@ -650,6 +695,7 @@ document.addEventListener("click", async (e) => {
     MOCKRUN = null; await load(); route();
   }
 });
+document.addEventListener("change", (e) => { if (e.target.id === "prday" && e.target.value) location.hash = `#/prereads/${e.target.value}`; });
 document.addEventListener("input", (e) => { if (e.target.dataset.rub) $("#rubscore").textContent = rubScore().toFixed(0) + "%"; });
 function rubScore() { let s = 0; for (const el of document.querySelectorAll("[data-rub]")) s += (Number(el.value) * Number(el.dataset.rub)) / 100; return s; }
 function tick() {

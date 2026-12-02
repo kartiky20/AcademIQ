@@ -279,6 +279,22 @@ create table if not exists session_brief (
   primary key (course_code, session_no)
 );
 
+-- Structured summary of one pre-reading (case, article, chapter) for a session.
+create table if not exists reading_summary (
+  id          integer primary key,
+  course_code text not null references course(code) on delete cascade,
+  session_no  integer not null,
+  title       text not null,                  -- as in the session plan, so it can be matched to the reading
+  kind        text not null default 'reading' check (kind in ('reading','case','chapter','listening','video','note')),
+  basis       text not null check (basis in ('full_text','partial_text','general_knowledge')),
+  read_minutes integer,                       -- time to read the original
+  body_md     text not null,
+  source_ref  text,                           -- local file or URL the summary was written from
+  generated_by text not null,
+  created_at  text not null default (datetime('now')),
+  unique (course_code, session_no, title)
+);
+
 create table if not exists sync_run (
   id          integer primary key,
   started_at  text not null,

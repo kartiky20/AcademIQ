@@ -253,3 +253,29 @@ def agenda_view(c: sqlite3.Connection, now: datetime | None = None) -> dict:
         "lastSync": runs[0] if runs else None,
         "runs": runs,
     }
+
+
+def prereads(c: sqlite3.Connection, day: date) -> dict:
+    """All pre-readings for the classes on one day, each with its structured summary when one exists."""
+    term = current_term(c)
+    classes = []
+    for r in c.execute("select code from course where term = ? and enrolment = 'confirmed'", (term,)):
+        classes += [m for m in meetings(c, r["code"]) if m.day == day and m.status != "cancelled"]
+    classes.sort(key=lambda m: m.start)
+    out = []
+    for m in classes:
+        b = brief(c, m)
+        sums = {_key(s["title"]): dict(s) for s in c.execute(
+            "select * from reading_summary where course_code = ? and session_no = ?", (m.code, m.session or -1))}
+        reads = []
+        for rd in (b["plan"] or {}).get("readings", []):
+            reads.append(rd | {"summary": sums.pop(_key(rd["title"]), None)})
+        for it in b["items"]:  # readings that came only by email/Courseweb
+            if it["kind"] in ("reading", "case"):
+                reads.append({"title": it["title"], "kind": it["kind"], "summary": sums.pop(_key(it["title"]), None)})
+        reads += [{"title": s["title"], "kind": s["kind"], "summary": s} for s in sums.values()]  # extra summaries
+        mins = sum((x["summary"] or {}).get("read_minutes") or 0 for x in reads if not x.get("optional"))
+        out.append({k: b[k] for k in ("code", "name", "date", "start", "room", "session", "sessionConfirmed", "plan", "cp", "brief")}
+                   | {"readings": reads, "readMinutes": mins,
+                      "summarised": sum(1 for x in reads if x["summary"]), "total": len(reads)})
+    return {"date": day.isoformat(), "classes": out}

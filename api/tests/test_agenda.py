@@ -95,3 +95,20 @@ def test_pre_class_reminder_fires_once(tmpdb, monkeypatch):
     assert remind.pre_class(now, dry=False) == 1
     assert remind.pre_class(now, dry=False) == 0
     assert sent[0][0].startswith("PP-281 S2")
+
+
+def test_prereads_match_summaries_to_readings(tmpdb):
+    from datetime import date
+
+    from academiq.agenda import prereads
+    from academiq.ingest.sync import load
+
+    load({"sessions": [{"course": "PP-281", "session": 2, "title": "Why cities exist",
+                        "readings": [{"title": "Puga (2010), Magnitude", "kind": "reading"}, {"title": "Geltner ch 3", "kind": "reading"}]}],
+          "summaries": [{"course": "PP-281", "session": 2, "title": "Puga (2010), Magnitude", "basis": "full_text",
+                         "read_minutes": 35, "body_md": "> **In one line:** x"}]})
+    with db.tx() as c:
+        p = prereads(c, date(2026, 12, 2))
+    cls = next(x for x in p["classes"] if x["code"] == "PP-281")
+    assert (cls["total"], cls["summarised"], cls["readMinutes"]) == (2, 1, 35)
+    assert cls["readings"][0]["summary"]["basis"] == "full_text" and cls["readings"][1]["summary"] is None

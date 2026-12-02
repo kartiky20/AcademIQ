@@ -226,6 +226,12 @@ def maximize() -> dict:
         return service.maximize_view(c)
 
 
+@app.get("/api/maximize/current")
+def maximize_current() -> dict:
+    with db.tx() as c:
+        return service.maximize_current(c)
+
+
 @app.get("/api/timetable")
 def timetable() -> dict:
     with db.tx() as c:
@@ -301,6 +307,106 @@ def set_session_date(body: SessionHeld) -> dict:
                   "source_id='manual:student'", (body.course, body.session, body.date, body.start, body.status))
         db.audit(c, "student", "session_date.set", body.model_dump_json())
         return {"ok": True}
+
+
+# ── Central course catalogue ─────────────────────────────────────────────
+@app.get("/api/catalog")
+def get_catalog() -> dict:
+    from academiq import catalog
+
+    with db.tx() as c:
+        return catalog.catalog(c)
+
+
+class CourseName(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    shortName: str | None = Field(default=None, max_length=80)
+
+
+@app.put("/api/catalog/{code:path}")
+def put_catalog(code: str, body: CourseName) -> dict:
+    from academiq import catalog
+
+    with db.tx() as c:
+        catalog.set_name(c, code, body.name.strip(), (body.shortName or "").strip() or None)
+        db.audit(c, "student", "catalog.set", f"{code}: {body.name}")
+        return {"ok": True}
+
+
+# ── Shared task list, planner, priorities, home ───────────────────────────
+@app.get("/api/home")
+def get_home() -> dict:
+    from academiq.home import home
+
+    with db.tx() as c:
+        return home(c)
+
+
+@app.get("/api/plan")
+def get_plan() -> dict:
+    from academiq.planner import schedule
+
+    with db.tx() as c:
+        return schedule(c)
+
+
+@app.get("/api/course-priorities")
+def get_course_priorities() -> list[dict]:
+    from academiq.planner import course_priorities
+
+    with db.tx() as c:
+        return course_priorities(c)
+
+
+class TaskDone(BaseModel):
+    key: str = Field(min_length=3, max_length=300)
+    status: str = Field(default="done", pattern="^(done|skipped|undo)$")
+    minutes: int | None = Field(default=None, ge=0, le=900)
+
+
+@app.post("/api/tasks/complete")
+def task_complete(body: TaskDone) -> dict:
+    from academiq import planner
+
+    with db.tx() as c:
+        if body.status == "undo":
+            planner.undo(c, body.key)
+        else:
+            planner.complete(c, body.key, body.status, body.minutes)
+        db.audit(c, "student", "task." + body.status, body.key)
+        return {"ok": True}
+
+
+class DayHours(BaseModel):
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    hours: float | None = Field(default=None, ge=0, le=16)
+
+
+@app.put("/api/plan/day-hours")
+def day_hours(body: DayHours) -> dict:
+    from datetime import date as _date
+
+    from academiq import planner
+
+    with db.tx() as c:
+        planner.set_day_hours(c, _date.fromisoformat(body.day), body.hours)
+        return {"ok": True}
+
+
+@app.get("/api/checks")
+def get_checks() -> list[dict]:
+    from academiq.home import checks
+
+    with db.tx() as c:
+        return checks(c)
+
+
+@app.get("/api/search")
+def get_search(q: str = "") -> list[dict]:
+    from academiq.home import search
+
+    with db.tx() as c:
+        return search(c, q[:200])
 
 
 @app.get("/api/sources")

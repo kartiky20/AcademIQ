@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date, datetime
 from decimal import Decimal as D
@@ -399,4 +400,65 @@ def timetable_view(c: sqlite3.Connection) -> dict:
         "source": dict(src) if src else None,
         "note": note[0] if note else None,
         "pdf": "/static/files/Term6_Timetable_PreMid_PostMid.pdf",
+    }
+
+
+# ── CGPA Maximizer: current-term view (Term VI) ─────────────────────────────
+def maximize_current(c: sqlite3.Connection) -> dict:
+    """Per current-term course: every assessment with weight, marks and provenance; what is still open; the CGPA value of
+    one grade step. Nothing here converts % to a letter grade: IIMC grades relatively and no boundaries are published."""
+    from academiq import catalog
+    from academiq.db import current_term
+
+    g = cgpa_view(c)
+    term = current_term(c)
+    cur = [dict(r) for r in c.execute("select code, credits from course where term = ? and enrolment = 'confirmed'", (term,))]
+    done_cr = g.get("completedCredits", 0) if g.get("status") == "ok" else 0
+    pend_cr = sum(p["credits"] for p in g.get("pending", [])) if g.get("status") == "ok" else 0
+    cur_cr = sum(x["credits"] or 0 for x in cur)
+    total = done_cr + pend_cr + cur_cr
+    base_pts = g["expected"]["cgpa"] * (done_cr + pend_cr) if g.get("status") == "ok" else 0
+    courses = []
+    for x in cur:
+        v = course_view(c, x["code"])
+        comps = []
+        for k in v["components"]:
+            known = [i for i in k["items"] if i["status"] == "known"]
+            est = [i for i in k["items"] if i["status"] != "known" and i["estimatePct"] is not None]
+            prov = "verified" if k["status"] == "confirmed" else "estimate"
+            comps.append({"name": k["name"], "weight": k["weight"], "isExam": k["isEndTerm"], "provenance": prov, "note": k["note"],
+                          "marks": [{"name": i["name"], "obtained": i["obtained"], "outOf": i["outOf"],
+                                     "provenance": "your entry" if (i["source"] or {}).get("id") == "manual:student" else "verified"} for i in known],
+                          "estimate": [{"name": i["name"], "pct": i["estimatePct"], "provenance": "your estimate"} for i in est],
+                          "open": not known})
+        open_w = sum(k["weight"] for k in comps if k["open"])
+        big = sorted([k for k in comps if k["open"]], key=lambda k: -k["weight"])[:2]
+        step = round((x["credits"] or 0) / total, 3) if total else None
+        action = []
+        for k in big:
+            if k["isExam"]:
+                action.append(f"{k['name']} ({k['weight']:g}%): start revision early; your exam ranks have been your weakest format")
+            elif re.search(r"participation|games|live", k["name"], re.I):
+                action.append(f"{k['name']} ({k['weight']:g}%): prepare 2 points per class and speak in the first 30 minutes")
+            elif re.search(r"quiz|assignment", k["name"], re.I):
+                action.append(f"{k['name']} ({k['weight']:g}%): never miss one; read before every class (in-class quizzes are likely)")
+            elif re.search(r"group", k["name"], re.I):
+                action.append(f"{k['name']} ({k['weight']:g}%): agree the scope with your group early and own one visible part")
+            else:
+                action.append(f"{k['name']} ({k['weight']:g}%): start a draft early and rehearse it with feedback before the due date")
+        courses.append({"code": x["code"], "name": catalog.name(c, x["code"]), "credits": x["credits"], "components": comps,
+                        "openWeight": open_w, "securedPct": v["standing"]["secured"], "stepCgpa": step,
+                        "required": v["required"], "hasExam": v["hasExam"], "actions": action,
+                        "estimated": any(k["provenance"] == "estimate" for k in comps)})
+    courses.sort(key=lambda r: -(r["stepCgpa"] or 0) * r["openWeight"])
+    scen = {str(gpa): round((base_pts + cur_cr * gpa) / total, 2) for gpa in (4, 5, 6, 7)} if total else {}
+    return {
+        "term": term, "credits": cur_cr, "totalCredits": total, "courses": courses, "finalCgpaByTermGpa": scen,
+        "assumptions": [
+            f"Final CGPA scenarios start from the expected Term V outcome ({g['expected']['cgpa'] if g.get('status') == 'ok' else '—'}), which is itself an estimate until Term V grades are released.",
+            "One grade step (e.g. B → B+) is worth 1 grade point × the course's credits ÷ total credits.",
+            "Percent-to-grade is not projected: grading is relative and no boundaries are published.",
+            "Product Management weights are last year's (2025-26) until this year's outline arrives.",
+            "Whether Product Management and Real Estate count for credit this year (you took both in 2025-26) is unconfirmed.",
+        ],
     }

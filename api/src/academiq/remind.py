@@ -12,6 +12,7 @@ import sys
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from academiq import catalog
 from academiq.agenda import IST, agenda_view, upcoming
 from academiq.db import init, tx
 
@@ -67,14 +68,14 @@ def pre_class(now: datetime, dry: bool) -> int:
         for b in upcoming(c, now, days=1):
             at = datetime.fromisoformat(b["at"]).replace(tzinfo=IST)
             if now < at <= now + timedelta(minutes=lead) and _once(c, f"class:{b['code']}:{b['at']}"):
-                title = f"{b['code']} {_session(b)} at {b['start']} · {b['room'] or ''}".strip()
+                title = f"{catalog.name(c, b['code'], short=True)} {_session(b)} at {b['start']} · {b['room'] or ''}".strip()
                 sub = (b["plan"]["title"] if b["plan"] else b["name"])[:80]
                 notify(title, sub, _todo_line(b), dry)
                 sent += 1
         if now.hour == EVENING_HOUR and _once(c, f"evening:{now.date()}"):
             tomorrow = [b for b in upcoming(c, now, days=2) if b["date"] == (now.date() + timedelta(days=1)).isoformat()]
             if tomorrow:
-                body = "\n".join(f"{b['start']} {b['code']} {_session(b)}: {_todo_line(b)}" for b in tomorrow)
+                body = "\n".join(f"{b['start']} {catalog.name(c, b['code'], short=True)} {_session(b)}: {_todo_line(b)}" for b in tomorrow)
                 notify(f"Tomorrow: {len(tomorrow)} class{'es' if len(tomorrow) > 1 else ''}", "Prep tonight", body, dry)
                 sent += 1
     return sent
@@ -85,11 +86,13 @@ def digest(now: datetime, dry: bool) -> None:
         v = agenda_view(c, now)
         if not dry and not _once(c, f"digest:{now.date()}"):
             return
+        codes = {b["code"] for b in v["classes"]} | {d["course_code"] for d in v["deadlines"] if d["course_code"]}
+        names = {code: catalog.name(c, code, short=True) for code in codes}
     today = [b for b in v["classes"] if b["date"] == now.date().isoformat()]
     soon = [d for d in v["deadlines"] if d["needBy"] and d["needBy"] <= (now + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M")]
-    lines = [f"{b['start']} {b['code']} {_session(b)}: {_todo_line(b)}" for b in today] or ["No classes today."]
+    lines = [f"{b['start']} {names[b['code']]} {_session(b)}: {_todo_line(b)}" for b in today] or ["No classes today."]
     if soon:
-        lines.append(f"{len(soon)} due in 3 days: " + "; ".join(f"{d['course_code'] or ''} {d['title']}" for d in soon[:3]))
+        lines.append(f"{len(soon)} due in 3 days: " + "; ".join(f"{names.get(d['course_code'], '')} {d['title']}".strip() for d in soon[:3]))
     sync = v["lastSync"]
     if sync:
         at = datetime.fromisoformat(sync["finished_at"]).replace(tzinfo=ZoneInfo("UTC")).astimezone(IST)

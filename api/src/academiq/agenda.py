@@ -180,6 +180,8 @@ def brief(c: sqlite3.Connection, m: Meeting) -> dict:
             r["itemId"], r["sourceUrl"], r["detail"] = hit["id"], hit["source_url"], hit["detail"]
             items = [i for i in items if i["id"] != hit["id"]]
         r["optional"] = bool(re.search(r"recommended|reference", (r.get("note") or "") + r["title"], re.IGNORECASE))
+    prev = c.execute("select session_no, title, topics from session_plan where course_code = ? and session_no = ?",
+                     (m.code, m.session - 1)).fetchone() if m.session and m.session > 1 else None
     b = c.execute("select body_md, generated_by, created_at from session_brief where course_code = ? and session_no = ?",
                   (m.code, m.session)).fetchone() if m.session else None
     return {
@@ -191,6 +193,7 @@ def brief(c: sqlite3.Connection, m: Meeting) -> dict:
         "cp": {"weight": cp_w, "components": cp_names, "tactics": _cp_tactics(m.code, plan["activity"] if plan else "", cp_w, readings)},
         "grading": [{"name": x["name"], "weight": x["weight"], "isExam": bool(x["is_end_term"]), "status": x["status"]} for x in comps],
         "brief": dict(b) if b else None,
+        "prev": dict(prev) if prev else None,
     }
 
 
@@ -275,7 +278,10 @@ def prereads(c: sqlite3.Connection, day: date) -> dict:
                 reads.append({"title": it["title"], "kind": it["kind"], "summary": sums.pop(_key(it["title"]), None)})
         reads += [{"title": s["title"], "kind": s["kind"], "summary": s} for s in sums.values()]  # extra summaries
         mins = sum((x["summary"] or {}).get("read_minutes") or 0 for x in reads if not x.get("optional"))
-        out.append({k: b[k] for k in ("code", "name", "date", "start", "room", "session", "sessionConfirmed", "plan", "cp", "brief")}
+        out.append({k: b[k] for k in ("code", "name", "faculty", "date", "start", "room", "session", "sessionConfirmed", "plan", "cp", "brief", "prev")}
                    | {"readings": reads, "readMinutes": mins,
                       "summarised": sum(1 for x in reads if x["summary"]), "total": len(reads)})
-    return {"date": day.isoformat(), "classes": out}
+    from academiq.planner import done_keys
+
+    done = {k for k, v in done_keys(c).items() if v["status"] == "done"}
+    return {"date": day.isoformat(), "classes": out, "doneKeys": sorted(k for k in done if k.startswith(("read:", "cp:")))}

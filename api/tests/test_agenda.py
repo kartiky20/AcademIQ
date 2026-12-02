@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -112,3 +112,63 @@ def test_prereads_match_summaries_to_readings(tmpdb):
     cls = next(x for x in p["classes"] if x["code"] == "PP-281")
     assert (cls["total"], cls["summarised"], cls["readMinutes"]) == (2, 1, 35)
     assert cls["readings"][0]["summary"]["basis"] == "full_text" and cls["readings"][1]["summary"] is None
+
+
+def test_catalog_flags_uncertain_names_and_keeps_user_corrections(tmpdb):
+    from academiq import catalog
+
+    with db.tx() as c:
+        c.execute("insert into term_result (term, course_code, credits, points, title) values ('Term IV', 'MOC', 3, 6, 'Management of Change')")
+        catalog.seed(c)
+        cat = catalog.catalog(c)
+        assert cat["PP-281"]["status"] == "verified" and cat["PP-281"]["name"] == "Real Estate"
+        assert cat["MOC"]["status"] == "needs_verification"
+        catalog.set_name(c, "PP-281", "Development and Management of Real Estate", None)
+        catalog.seed(c)  # a re-seed must not overwrite your correction
+        assert catalog.name(c, "PP-281") == "Development and Management of Real Estate"
+        assert c.execute("select name from course where code = 'PP-281'").fetchone()[0] == "Development and Management of Real Estate"
+
+
+def test_planner_completion_persists_and_undo_restores(tmpdb):
+    from academiq import planner
+    from academiq.agenda import IST
+    from academiq.ingest.sync import load
+
+    load({"sessions": [{"course": "PP-281", "session": 3, "title": "Cities", "readings": [{"title": "Puga (2010), Magnitude", "kind": "reading"}]}]})
+    now = datetime(2026, 12, 4, 9, 0, tzinfo=IST)  # PP-281 S3 is Mon 7 Dec 16:15
+    with db.tx() as c:
+        open_, _ = planner.pool(c, now)
+        key = next(t.key for t in open_ if t.kind == "read")
+        sched = planner.schedule(c, now)
+        assert any(t["key"] == key for d in sched["days"] for t in d["tasks"])
+        planner.complete(c, key, "done", 35, now.date())
+        assert key not in {t.key for t in planner.pool(c, now)[0]}
+        assert planner.schedule(c, now)["recentDone"][0]["title"].startswith("Puga")
+        planner.undo(c, key)
+        assert key in {t.key for t in planner.pool(c, now)[0]}
+
+
+def test_missed_reading_and_day_capacity(tmpdb):
+    from academiq import planner
+    from academiq.agenda import IST
+    from academiq.ingest.sync import load
+
+    load({"sessions": [{"course": "PP-281", "session": 1, "title": "Rights", "readings": [{"title": "Cape Wind case", "kind": "case"}]}]})
+    with db.tx() as c:
+        _, missed = planner.pool(c, datetime(2026, 12, 1, 9, 0, tzinfo=IST))  # S1 was Mon 30 Nov
+        assert [t.title for t in missed] == ["Cape Wind case"]
+        planner.set_day_hours(c, date(2026, 12, 2), 2)
+        assert planner._capacity(c, date(2026, 12, 2)) == 120
+
+
+def test_checks_and_search(tmpdb):
+    from academiq.home import checks, search
+    from academiq.ingest.sync import load
+
+    load({"items": [{"key": "a", "course": "PP-281", "kind": "assignment", "title": "Assignment 1", "due_at": "2026-12-10T23:59"},
+                    {"key": "b", "course": "PP-281", "kind": "assignment", "title": "Assignment 1", "due_at": "2026-12-11T23:59"}],
+          "sessions": [{"course": "PP-281", "session": 2, "title": "Why cities exist", "topics": "bid-rent theory", "readings": []}]})
+    with db.tx() as c:
+        cs = checks(c)
+        assert any(x["area"] == "Tasks" and x["level"] == "problem" for x in cs)  # same task, different deadlines
+        assert search(c, "bid-rent")[0]["type"] == "Session plan"

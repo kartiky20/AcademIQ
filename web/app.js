@@ -9,11 +9,11 @@ const api = async (path, opts = {}) => {
 };
 
 const NAV = [
-  ["Today", [["#/", "Academic Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/prereads", "Pre-reads for the day"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
-  ["Term VI", [["#/timetable", "Timetable & grading"], ["#/courses", "My Term VI courses"]]],
-  ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA Intelligence"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
-  ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"]]],
-  ["Data", [["#/sources", "Sources & audit"]]],
+  ["Today", [["#/", "Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/prereads", "Pre-reads for the day"], ["#/planner", "Study plan"], ["#/priorities", "Study priorities"]]],
+  ["This term", [["#/timetable", "Timetable & grading"], ["#/courses", "My courses"]]],
+  ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA history"], ["#/calculator", "Marks calculator"], ["#/progress", "Exam readiness"]]],
+  ["Learn", [["#/library", "Library & search"], ["#/slides", "Slide notes"], ["#/prep", "Exam preparation"], ["#/tutor", "AI Tutor"]]],
+  ["Data", [["#/checks", "Data checks & course names"], ["#/sources", "Sources & audit"]]],
 ];
 
 function renderNav() {
@@ -31,8 +31,14 @@ root.classList.toggle("dark", savedTheme ? savedTheme === "dark" : matchMedia("(
 $("#theme").onclick = () => { root.classList.toggle("dark"); try { localStorage.setItem("aq-theme", root.classList.contains("dark") ? "dark" : "light"); } catch {} };
 $("#menu").onclick = () => $("#side").classList.toggle("open");
 
-let D = null;
-async function load() { D = await api("/api/dashboard"); return D; }
+let D = null, CAT = {}, AFTER = null, LASTHASH = null;
+async function load() { [D, CAT] = await Promise.all([api("/api/dashboard"), api("/api/catalog")]); return D; }
+// Course names: one source (the central catalogue). Full name prominent, code alongside; unverified names are flagged.
+const cnm = (code) => (code ? (CAT[code] && CAT[code].name) || code : "All courses");
+const csh = (code) => (code ? (CAT[code] && (CAT[code].short_name || CAT[code].name)) || code : "All courses");
+const cflag = (code) => !code ? "" : !CAT[code] ? ' <span class="tag warn" title="No name in the course catalogue: add it under Data checks">unmapped</span>'
+  : CAT[code].status !== "verified" ? ` <a class="tag estimated" href="#/checks" title="${esc(CAT[code].note || "Name not verified")}">verify name</a>` : "";
+const cname = (code, short) => `<span class="cname"><b>${esc(short ? csh(code) : cnm(code))}</b>${code ? `<span class="code">${esc(code)}</span>` : ""}${cflag(code)}</span>`;
 
 const fmtDate = (iso, opts = { weekday: "short", day: "numeric", month: "short" }) => new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("en-IN", opts);
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -58,7 +64,7 @@ function header() {
   $("#countdown").innerHTML = `<span class="chip"><b>${esc(D.term || "")}</b></span>` + D.courses.filter((c) => c.exam.at && daysTo(c.exam.end || c.exam.at) >= 0).map((c) => {
     const d = daysTo(c.exam.at);
     const when = c.exam.tba ? `week of ${fmtDate(c.exam.at, { day: "numeric", month: "short" })}` : `${fmtDate(c.exam.at)} ${fmtTime(c.exam.at)}`;
-    return `<span class="chip"><span class="dot"></span><b>${esc(c.code)}</b> ${esc((c.exam.kind || "exam").toLowerCase())} ${d <= 0 ? "this week" : `in ${d} day${d === 1 ? "" : "s"}`} · ${esc(when)}</span>`;
+    return `<span class="chip" title="${esc(cnm(c.code))} (${esc(c.code)})"><span class="dot"></span><b>${esc(csh(c.code))}</b> ${esc((c.exam.kind || "exam").toLowerCase())} ${d <= 0 ? "this week" : `in ${d} day${d === 1 ? "" : "s"}`} · ${esc(when)}</span>`;
   }).join("");
 }
 
@@ -86,64 +92,16 @@ function reqText(r) {
 
 // ── Views ─────────────────────────────────────────────────────────────────
 const views = {
-  "": () => {
-    const p = D.priorities[0];
-    const tgt = D.settings.targetPct;
-    return `
-      <h1>Academic Command Center</h1>
-      <p class="sub">${esc(D.term)}: where you stand in each course, what each exam needs, and what to study today. Every number traces to an email, a course outline or a mark you entered. <a href="#/timetable">Timetable &amp; grading →</a></p>
-      ${D.dataGaps.length ? `<div class="callout">${D.dataGaps.length} assessed component${D.dataGaps.length > 1 ? "s have" : " has"} no mark yet. Projections show a range until you <a href="#/calculator">enter them</a>.</div><div class="spacer"></div>` : ""}
-      <section class="grid g4">
-        ${D.courses.map((c) => `<div class="panel kpi"><div class="label">${esc(c.code)} secured</div><div class="value num">${pct(c.standing.secured)}</div><div class="hint">of ${pct(c.standing.knownWeight, 0)} graded so far</div></div>`).join("")}
-        <div class="panel kpi"><div class="label">Priority today</div><div class="value">${esc(p ? p.code : "—")}</div><div class="hint">${p ? `score ${p.score.toFixed(3)} · see why` : ""}</div></div>
-        ${D.cgpa.status === "ok" ? `<div class="panel kpi"><div class="label">CGPA (out of 9)</div><div class="value num">${D.cgpa.current.toFixed(2)}</div><div class="hint">once Term V grades arrive: ${D.cgpa.afterPending.min.toFixed(2)}–${D.cgpa.afterPending.max.toFixed(2)} · <a href="#/cgpa">details</a></div></div>` : `<div class="panel kpi"><div class="label">CGPA</div><div class="value">—</div><div class="hint">Needs your past grades · <a href="#/cgpa">add</a></div></div>`}
-      </section>
-      <div class="spacer"></div>
-      <section class="grid g2">
-        ${D.courses.map((c) => `
-          <div class="panel"><header><div><h2><a href="#/courses/${enc(c.code)}">${esc(c.code)} · ${esc(c.name)}</a></h2><p>${esc(c.credits)} credits · ${esc(halfTag[c.half])} · ${esc(examWhen(c))}${c.enrolment !== "confirmed" ? ' · <span class="tag held_unknown">requested</span>' : ""}</p></div></header>
-            <div class="body">${stackBar(c)}
-              <div class="spacer"></div>
-              ${c.hasExam ? `<table><thead><tr><th>To finish with</th><th class="r">${esc(c.exam.kind || "Exam")} needed</th></tr></thead><tbody>
-              ${c.required.filter((r) => r.target >= 60).map((r) => `<tr><td>${pct(r.target, 0)} of course marks${r.target === tgt ? ' <span class="tag calc">your target</span>' : ""}</td><td class="r">${reqText(r)}</td></tr>`).join("")}
-              </tbody></table>
-              <p class="src">Ranges cover marks not yet known (${pct(100 - c.standing.knownWeight - c.standing.endTermWeight, 0)} of the course outside the exam). Add estimates in the <a href="#/calculator">calculator</a> for a single number. Percent → grade isn't projected: grading is relative and no boundaries were published.</p>`
-              : `<p class="small">No sit-down exam. Graded on ${c.components.map((k) => `${esc(k.name.toLowerCase())} ${pct(k.weight, 0)}`).join(", ")}.</p>`}
-            </div></div>`).join("")}
-      </section>
-      <div class="spacer"></div>
-      <section class="grid g2">
-        <div class="panel"><header><h2>Today's plan</h2><p><a href="#/planner">Full plan →</a></p></header><div class="body">${dayBlocks(D.plan[0])}</div></div>
-        <div class="panel"><header><h2>Why this order</h2><p><a href="#/priorities">Details →</a></p></header><div class="body">${D.priorities.map((p) => `<p><b>${esc(p.code)}</b> · <span class="num">${p.score.toFixed(3)}</span><br /><span class="small muted">${esc(p.reason)}</span></p>`).join("")}</div></div>
-      </section>`;
-  },
-
-  priorities: () => `
-    <h1>Study Priorities</h1>
-    <p class="sub">Ranked by expected credit-weighted gain per hour, not by lowest marks. A course with little left to assess can't move your grade much, however low its marks.</p>
-    <div class="panel"><div class="body scroll-x"><table>
-      <thead><tr><th>#</th><th>Course</th><th class="r">Score</th><th>Factors</th><th>Why</th></tr></thead>
-      <tbody>${D.priorities.map((p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.code)}</b></td><td class="r num">${p.score.toFixed(4)}</td><td>${Object.entries(p.factors).map(([k, v]) => `<span class="factor">${esc(k)} <span class="num">${v}</span></span>`).join("")}</td><td class="small">${esc(p.reason)}</td></tr>`).join("")}</tbody>
-    </table></div></div>
-    <div class="spacer"></div>
-    <div class="callout info"><b>Formula.</b> score = leverage (credits share) × stake (end-term weight) × gap (1 − preparation) × mode (1.15 closed book) × difficulty × urgency (1 ÷ days left). Update preparation levels in the <a href="#/progress">progress tracker</a>; the plan re-balances immediately.</div>`,
-
-  planner: () => `
-    <h1>Daily Study Planner</h1>
-    <p class="sub">Fixed deliverables (projects, presentations, notes) are scheduled first, spread before their deadlines and capped at half a day. Each course is studied only before its exam; the day before an exam gives that course at least 60% of the remaining time (final review + timed mock).</p>
-    <div class="panel"><header><h2>Plan</h2><div class="row small">Hours per day <input type="number" id="hpd" min="0" max="16" step="0.5" value="${D.settings.hoursPerDay}" /><button id="savehpd">Update</button></div></header>
-      <div class="body">${D.plan.map((d) => `<div class="plan-day"><div><div class="d">${esc(fmtDate(d.date))}</div><div class="small muted">${d.hours} h</div></div><div>${dayBlocks(d)}</div></div>`).join("")}</div></div>`,
-
   courses: (code) => {
     const list = code ? D.courses.filter((c) => c.code === code) : D.courses;
-    return `<h1>Course Analytics</h1><p class="sub">Assessment structure, marks, sources and conflicts for each course.</p>` + list.map(courseDetail).join('<div class="spacer"></div>');
+    return `<h1>My courses</h1><p class="sub">Assessment structure, marks, sources and conflicts for each course.</p>` + list.map(courseDetail).join('<div class="spacer"></div>');
   },
 
   calculator: () => `
-    <h1>Grading Calculator</h1>
+    <h1>Marks calculator</h1>
     <p class="sub">Enter marks as they arrive, or your own estimates (clearly labelled as yours) for anything not yet graded. Every projection updates immediately.</p>
     ${D.courses.map((c) => `
-      <div class="panel"><header><h2>${esc(c.code)} · ${esc(c.name)}</h2><p>${esc(c.credits)} credits</p></header><div class="body scroll-x"><table>
+      <div class="panel"><header><div>${cname(c.code)}</div><p>${esc(c.credits)} credits</p></header><div class="body scroll-x"><table>
         <thead><tr><th>Component</th><th>Item</th><th>Status</th><th class="r">Mark</th><th class="r">Out of</th><th class="r">Your estimate %</th><th></th></tr></thead><tbody>
         ${c.components.filter((k) => !k.isEndTerm).map((k) => k.items.map((it, j) => `<tr>
           <td>${j === 0 ? `<b>${esc(k.name)}</b><div class="small muted">${pct(k.weight, 0)}${k.bestOf ? ` · best ${k.bestOf} of ${k.items.length}` : ""}</div>` : ""}</td>
@@ -159,10 +117,10 @@ const views = {
         </tbody></table>` : ""}</div></div><div class="spacer"></div>`).join("")}`,
 
   progress: () => `
-    <h1>Academic Progress Tracker</h1>
+    <h1>Exam readiness</h1>
     <p class="sub">Rate how prepared you are for each exam (0–100%). Courses without a sit-down exam aren't listed.</p>
     <div class="grid g2">${D.courses.filter((c) => c.hasExam).map((c) => `
-      <div class="panel"><header><h2>${esc(c.code)} · ${esc(c.name)}</h2></header><div class="body">
+      <div class="panel"><header><div>${cname(c.code)}</div></header><div class="body">
         <label class="small">Preparation <b class="num" id="pv-${esc(c.code.replace(/\W/g, "_"))}">${Math.round(c.prep.level * 100)}%</b></label>
         <input type="range" min="0" max="100" step="5" value="${Math.round(c.prep.level * 100)}" data-prep="${esc(c.code)}" style="width:100%" />
         <label class="small">Difficulty for you</label>
@@ -179,32 +137,19 @@ const views = {
       </tbody></table></div></div>`;
   },
 };
-views.library = async () => {
-  const cur = new Set(D.courses.map((c) => c.code));
-  const mats = (await api("/api/materials")).filter((m) => cur.has(m.course_code));
-  if (!mats.length) return `<h1>Course Material Library</h1><p class="sub">Every file AcademIQ has read for ${esc(D.term)}, with its source and what happened to it.</p><div class="panel empty">No ${esc(D.term)} slides or readings ingested yet. Share them as they arrive (email or Drive) and I'll add them here with page references.</div>`;
-  const by = {};
-  for (const m of mats) (by[m.course_code] ||= []).push(m);
-  return `<h1>Course Material Library</h1><p class="sub">Every file AcademIQ has read, with its source email and what happened to it. Nothing is skipped silently: unreadable files and image-only slides are flagged.</p>` +
-    Object.entries(by).map(([code, list]) => `<div class="panel"><header><h2>${esc(code)}</h2><p>${list.length} files · ${list.reduce((s, m) => s + (m.pages || 0), 0)} slides/pages</p></header><div class="body scroll-x"><table>
-      <thead><tr><th>Session</th><th>File</th><th>Status</th><th class="r">Slides</th><th>Source</th></tr></thead><tbody>
-      ${list.map((m) => `<tr><td class="num">${esc(m.session || "")}</td><td>${esc(m.title)}${m.status_note ? `<div class="small muted">${esc(m.status_note)}</div>` : ""}</td><td><span class="tag ${m.status === "extracted" ? "known" : "conflict"}">${esc(m.status)}</span></td><td class="r num">${m.pages ?? "—"}</td><td class="src">${m.source_url ? `<a href="${esc(m.source_url)}" target="_blank" rel="noopener noreferrer">${esc(m.source_subject || "")}</a>` : esc(m.source_subject || "")}<br />${esc(m.source_sender || "")}</td></tr>`).join("")}
-      </tbody></table></div></div>`).join('<div class="spacer"></div>') +
-    "";
-};
 const docView = (kind, heading, sub) => async (id) => {
   const list = await api("/api/derived");
   const codes = new Set(D.courses.map((c) => c.code));
-  const docs = list.filter((d) => kind.includes(d.kind) && codes.has(d.course_code));
+  const docs = list.filter((d) => kind.includes(d.kind));
   if (!docs.length) return `<h1>${esc(heading)}</h1><p class="sub">${esc(sub)}</p><div class="panel empty">Nothing generated yet.</div>`;
   const cur = await api(`/api/derived/${id || docs[0].id}`);
   return `<h1>${esc(heading)}</h1><p class="sub">${esc(sub)}</p>
-    <div class="row">${docs.map((d) => `<a class="chip" href="#/${location.hash.split("/")[1]}/${d.id}">${esc(d.course_code)} · ${esc(d.title)}</a>`).join("")}</div><div class="spacer"></div>
+    <div class="row">${docs.map((d) => `<a class="chip" href="#/${location.hash.split("/")[1]}/${d.id}"><b>${esc(csh(d.course_code))}</b>&nbsp;· ${esc(d.title)}</a>`).join("")}</div><div class="spacer"></div>
     <div class="callout info">AI-generated by ${esc(cur.generated_by)} on ${esc(cur.created_at)} from your course materials. Citations like <span class="cite">[S7·19]</span> point to the session deck and slide. Verify before relying on it.</div><div class="spacer"></div>
     <article class="panel doc"><div class="body">${md(cur.body_md)}</div></article>`;
 };
 views.prep = docView(["exam_kit", "questions"], "Examination Preparation", "Exam format, answer strategy, framework map and practice questions for each course.");
-views.slides = docView(["exam_kit", "notes", "case_brief"], "Slide Intelligence", "Session-by-session notes built from your slides, with slide references.");
+views.slides = docView(["exam_kit", "notes", "case_brief"], "Slide notes", "Session-by-session notes built from your slides, with slide references.");
 views.timetable = async () => {
   const T = await api("/api/timetable");
   const color = {}; T.courses.forEach((c, i) => (color[c.code] = `var(--c-${(i % 6) + 1})`));
@@ -226,7 +171,7 @@ views.timetable = async () => {
   const fmtRange = (e) => e.end ? `${fmtDate(e.start, { day: "numeric", month: "short" })} – ${fmtDate(e.end, { day: "numeric", month: "short" })}` : fmtDate(e.start, { weekday: "short", day: "numeric", month: "short" });
   return `<h1>Timetable &amp; grading</h1>
     <p class="sub">${esc(T.term)} · 30 Nov 2026 – 26 Feb 2027 · ${T.courses.length} courses · <b>${T.credits.confirmed + T.credits.requested}</b> credits (${T.credits.confirmed} confirmed${T.credits.requested ? ` + ${T.credits.requested} requested` : ""}).
-      Sit-down exams: ${exams.map((c) => `${esc(c.code)} ${esc((c.exam.kind || "").toLowerCase())}`).join(", ") || "none"}.</p>
+      Sit-down exams: ${exams.map((c) => `${esc(csh(c.code))} ${esc((c.exam.kind || "").toLowerCase())}`).join(", ") || "none"}.</p>
     <div class="row" style="gap:10px;flex-wrap:wrap"><a class="chip" href="${esc(T.pdf)}" target="_blank" rel="noopener">Pre-mid &amp; post-mid timetable (PDF, 2 pages)</a></div>
     ${T.note ? `<div class="spacer"></div><div class="callout info"><b>Schedule update.</b> ${esc(T.note)}</div>` : ""}
     <div class="spacer"></div>
@@ -259,106 +204,13 @@ document.addEventListener("click", (e) => {
   document.querySelectorAll("[data-tt]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   document.querySelectorAll(".tt-blk").forEach((x) => x.classList.toggle("dim", (m === "pre" && x.dataset.half === "post") || (m === "post" && x.dataset.half === "pre")));
 });
-// ── Class prep & deadlines (daily Gmail/Courseweb sync) ──────────────────
-const KIND = { reading: "Reading", case: "Case", assignment: "Assignment", quiz: "Quiz", submission: "Submission", presentation: "Presentation", exam: "Exam", admin: "Admin", other: "To do" };
-const sessTag = (b) => b.session ? `S${b.session}${b.sessionConfirmed ? "" : '<span class="muted" title="Session number estimated from the timetable; mark a class as held to correct it">?</span>'}` : "extra slot";
-const relDay = (iso) => { const d = daysTo(iso); return d === 0 ? "Today" : d === 1 ? "Tomorrow" : fmtDate(iso); };
-function itemRow(it) {
-  const when = it.needBy ? `${relDay(it.needBy)}${it.needBy.length > 10 ? ", " + fmtTime(it.needBy) : ""}${it.sessionDateEstimated ? " (est.)" : ""}` : (it.due_text || "No date");
-  return `<tr class="${it.overdue ? "late" : ""}"><td class="nowrap">${esc(when)}${it.overdue ? ' <span class="tag warn">overdue</span>' : ""}</td><td><b>${esc(it.course_code || "All")}</b></td>
-    <td><span class="tag calc">${esc(KIND[it.kind] || it.kind)}</span> ${esc(it.title)}${it.session_no ? ` <span class="muted small">for S${it.session_no}</span>` : ""}
-    ${it.detail ? `<div class="small muted">${esc(it.detail)}</div>` : ""}${it.component ? `<div class="small">Counts toward: ${esc(it.component)}</div>` : ""}
-    <div class="src">${it.source_url ? `<a href="${esc(it.source_url)}" target="_blank" rel="noopener noreferrer">${esc(it.source_subject || "source")}</a>` : esc(it.source_subject || "")}</div></td>
-    <td class="r nowrap"><button class="btn sm" data-prepdone="${it.id}">Done</button> <button class="btn sm ghost" data-prepdismiss="${it.id}" title="Not relevant">✕</button></td></tr>`;
-}
-function classCard(b, open) {
-  const reads = b.plan ? b.plan.readings : [];
-  return `<details class="panel cls" ${open ? "open" : ""}><summary><div class="cls-h"><div><span class="chip"><b>${esc(relDay(b.date))} ${esc(b.start)}</b></span> <b>${esc(b.code)}</b> ${sessTag(b)} · ${esc(b.plan ? b.plan.title : b.name)}</div>
-      <div class="small muted">${esc(b.room || "")}${b.cp.weight ? ` · CP ${b.cp.weight}%` : ""}${b.items.length ? ` · ${b.items.length} item${b.items.length > 1 ? "s" : ""} from email` : ""}${b.plan && b.plan.deliverable ? ` · <b>Due: ${esc(b.plan.deliverable)}</b>` : ""}</div></div></summary>
-    <div class="body">
-      ${b.plan ? `${b.plan.topics ? `<p class="small">${esc(b.plan.topics)}</p>` : ""}<p class="small muted">Format: ${esc(b.plan.activity || "—")}</p>` : `<p class="muted small">No session plan for this slot.</p>`}
-      ${reads.length ? `<h3>Before class</h3><ul class="checks">${reads.map((r) => `<li class="${r.optional ? "muted" : ""}"><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> ${esc(r.title)}${r.optional ? " <span class=\"small\">(optional)</span>" : ""}${r.itemId ? ` <span class="small">· <a href="${esc(r.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">sent by email</a></span>` : ""}</li>`).join("")}</ul>` : ""}
-      ${b.items.length ? `<h3>From email / Courseweb</h3><ul class="checks">${b.items.map((i) => `<li><span class="tag calc">${esc(KIND[i.kind] || i.kind)}</span> ${esc(i.title)}${i.detail ? `<div class="small muted">${esc(i.detail)}</div>` : ""}</li>`).join("")}</ul>` : ""}
-      ${reads.length ? `<p class="small"><a href="#/prereads/${esc(b.date)}">Pre-read summaries for ${esc(relDay(b.date).toLowerCase())} →</a></p>` : ""}
-      ${b.brief ? `<h3>Prep brief</h3><div class="doc small-doc">${md(b.brief.body_md)}</div><p class="src">AI-written by ${esc(b.brief.generated_by)}, ${esc(b.brief.created_at.slice(0, 10))}. Verify the facts against the reading.</p>` : ""}
-      <h3>Scoring here</h3>
-      <p class="small">${b.grading.map((g) => `${esc(g.name)} <b>${g.weight}%</b>${g.status !== "confirmed" ? ` <span class="tag estimated">${esc(g.status)}</span>` : ""}`).join(" · ")}</p>
-      ${b.cp.tactics.length ? `<ul class="small">${b.cp.tactics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
-      ${b.session && !b.sessionConfirmed ? `<p class="small muted">Session number is estimated from the timetable. <button class="btn sm ghost" data-held="${esc(b.code)}|${b.session}|${b.date}|${b.start}">This class is S${b.session} ✓</button> <button class="btn sm ghost" data-cancel="${esc(b.code)}|${b.session}|${b.date}|${b.start}">Cancelled</button></p>` : ""}
-    </div></details>`;
-}
-views.agenda = async () => {
-  const A = await api("/api/agenda");
-  const ls = A.lastSync;
-  const syncLine = ls ? `Last sync ${fmtDate(ls.finished_at.replace(" ", "T") + "Z")} ${fmtTime(ls.finished_at.replace(" ", "T") + "Z")}: ${A.runs.filter((r, i, a) => a.findIndex((x) => x.channel === r.channel) === i).map((r) => `${r.channel} <span class="tag ${r.status === "ok" ? "ok" : "warn"}">${esc(r.status)}</span>`).join(" ")}` : "Not synced yet";
-  const today = A.classes.filter((b) => daysTo(b.at) === 0), later = A.classes.filter((b) => daysTo(b.at) > 0);
-  const open = A.deadlines;
-  return `<h1>Class prep &amp; deadlines</h1>
-    <p class="sub">Synced every morning from your IIMC mail${A.runs.some((r) => r.channel === "courseweb" && r.status === "ok") ? " and Courseweb" : ""}: what each class needs, what's due, and how each course is graded. ${syncLine}</p>
-    ${A.runs.some((r) => r.channel === "courseweb" && r.status !== "ok" && r.finished_at === (ls && ls.finished_at)) ? `<div class="callout">Courseweb was skipped in the last sync (${esc(A.runs.find((r) => r.channel === "courseweb").summary.split(". ")[0].replace(/^skipped:\s*/, ""))}). Log in to courseweb.iimcal.ac.in in Chrome and the next sync will read it.</div><div class="spacer"></div>` : ""}
-    <div class="grid g2">
-      <div>
-        <h2 class="sec">Today</h2>${today.length ? today.map((b) => classCard(b, true)).join("") : `<div class="panel empty">No more classes today.</div>`}
-        <h2 class="sec">Next 7 days</h2>${later.map((b, i) => classCard(b, i < 2)).join("") || `<div class="panel empty">Nothing scheduled.</div>`}
-      </div>
-      <div>
-        <div class="panel"><header><h2>Open items</h2><p>${open.length} open · from email, Courseweb and outlines</p></header><div class="body scroll-x">${open.length ? `<table class="items"><tbody>${open.map(itemRow).join("")}</tbody></table>` : `<p class="muted">Nothing pending.</p>`}</div></div>
-        <div class="spacer"></div>
-        <div class="panel"><header><h2>Class participation weight</h2><p>Where speaking up moves your grade most</p></header><div class="body"><table><tbody>
-          ${A.cp.map((x) => `<tr><td><a href="#/sessions/${enc(x.code)}">${esc(x.code)}</a><div class="small muted">${esc(x.name)}</div></td><td class="r num"><b>${x.weight ? x.weight + "%" : "—"}</b><div class="small muted">${esc(x.components || "no separate CP")}</div></td><td class="small">${x.next ? `next ${esc(relDay(x.next.date))} ${esc(x.next.start)}${x.next.session ? " · S" + x.next.session : ""}` : ""}</td></tr>`).join("")}
-        </tbody></table><p class="src">Weights from the course outlines. MK-218 is last year's outline (CP is bundled with quizzes and assignments at 30%).</p></div></div>
-      </div>
-    </div>`;
-};
-// ── Pre-reads for the day: structured summary of every case/reading ──────
-const BASIS = {
-  full_text: ["From the full text", "ok"],
-  partial_text: ["From part of the text", "estimated"],
-  general_knowledge: ["Primer: assigned text not seen", "estimated"],
-};
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
-views.prereads = async (day) => {
-  day = day || isoDay(new Date());
-  const P = await api(`/api/prereads?day=${day}`);
-  const nRead = P.classes.reduce((s, c) => s + c.total, 0), nSum = P.classes.reduce((s, c) => s + c.summarised, 0);
-  const mins = P.classes.reduce((s, c) => s + c.readMinutes, 0);
-  const nav = `<div class="row pr-nav"><a class="chip" href="#/prereads/${shiftDay(day, -1)}">← Previous day</a>
-    <a class="chip ${day === isoDay(new Date()) ? "on" : ""}" href="#/prereads/${isoDay(new Date())}">Today</a>
-    <a class="chip" href="#/prereads/${shiftDay(day, 1)}">Next day →</a>
-    <input type="date" id="prday" value="${esc(day)}" aria-label="Pick a day" /> <button id="prprint" class="btn sm ghost">Print / save as PDF</button></div>`;
-  const head = `<h1>Pre-reads · ${esc(fmtDate(day, { weekday: "long", day: "numeric", month: "long" }))}</h1>
-    <p class="sub">Every case and reading for the day's classes, summarised the same way: the one-line takeaway, why it's assigned, the argument step by step, numbers to remember, critique, and what to say in class.</p>${nav}`;
-  if (!P.classes.length) return head + `<div class="panel empty">No classes on this day.</div>`;
-  const toc = `<div class="grid g4 tight pr-kpis">
-      <div class="panel kpi"><div class="label">Classes</div><div class="value num">${P.classes.length}</div></div>
-      <div class="panel kpi"><div class="label">Pre-reads</div><div class="value num">${nRead}</div><div class="hint">${nSum} summarised</div></div>
-      <div class="panel kpi"><div class="label">Reading time</div><div class="value num">${mins ? "~" + mins + " min" : "—"}</div><div class="hint">originals, required only</div></div>
-      <div class="panel kpi"><div class="label">Summary time</div><div class="value num">~${Math.max(5, nSum * 4)} min</div><div class="hint">to go through this page</div></div>
-    </div>
-    <nav class="panel pr-toc"><div class="body"><b>On this page</b><ol>${P.classes.map((c, i) => `<li><a href="javascript:void(0)" data-jump="pr-c${i}">${esc(c.start)} · ${esc(c.code)}${c.session ? " S" + c.session : ""}: ${esc(c.plan ? c.plan.title : c.name)}</a> <span class="muted small">${c.summarised}/${c.total} summarised</span></li>`).join("")}</ol></div></nav>`;
-  const card = (r) => {
-    const s = r.summary, b = s ? BASIS[s.basis] : null;
-    return `<details class="panel pr-card" ${s ? "open" : ""}><summary><div><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> <b>${esc(r.title)}</b>
-        ${r.optional ? ' <span class="small muted">(optional)</span>' : ""}</div>
-        <div class="small">${s ? `<span class="tag ${b[1]}">${esc(b[0])}</span>${s.read_minutes ? ` · original ≈ ${s.read_minutes} min` : ""}` : '<span class="tag pending">Not summarised yet</span> <span class="muted">the text hasn\'t been shared (email, Drive or Courseweb). The next sync adds it once it arrives.</span>'}</div></summary>
-      ${s ? `<div class="body doc pr-body">${md(s.body_md)}<p class="src">${esc(s.generated_by)} · ${esc(s.created_at.slice(0, 10))}${s.source_ref ? " · source: " + esc(s.source_ref) : ""}. AI-written; check key facts against the original.</p></div>` : ""}</details>`;
-  };
-  return head + toc + P.classes.map((c, i) => `<section id="pr-c${i}" class="pr-class">
-      <h2 class="sec">${esc(c.start)} · ${esc(c.code)} ${c.session ? "S" + c.session + (c.sessionConfirmed ? "" : "?") : ""} · ${esc(c.room || "")}</h2>
-      <div class="pr-class-h"><b>${esc(c.plan ? c.plan.title : c.name)}</b>${c.plan && c.plan.topics ? `<div class="small muted">${esc(c.plan.topics)}</div>` : ""}
-        <div class="small">${c.cp.weight ? `Class participation ${c.cp.weight}% · ` : ""}${c.plan && c.plan.deliverable ? `<b>Due: ${esc(c.plan.deliverable)}</b> · ` : ""}<a href="#/agenda">Class brief →</a></div></div>
-      ${c.readings.length ? c.readings.map(card).join("") : `<div class="panel empty">No pre-reading listed for this session.${c.plan && c.plan.activity ? " Format: " + esc(c.plan.activity) + "." : ""}</div>`}
-    </section>`).join("");
-};
 views.sessions = async (code) => {
   code = code || D.courses[0].code;
   const S = await api(`/api/sessions/${enc(code)}`);
-  return `<h1>${esc(code)} · all sessions</h1><p class="sub">Every session of the term with its readings and dates. Dates marked ? are estimated from the timetable.</p>
-    <div class="row">${D.courses.filter((c) => c.enrolment === "confirmed").map((c) => `<a class="chip ${c.code === code ? "on" : ""}" href="#/sessions/${enc(c.code)}">${esc(c.code)}</a>`).join("")}</div><div class="spacer"></div>
+  return `<h1>${esc(cnm(code))} <span class="code big">${esc(code)}</span></h1><p class="sub">Every session of the term with its readings and dates. Session numbers marked ? are estimated from the timetable.</p>
+    <div class="row">${D.courses.filter((c) => c.enrolment === "confirmed").map((c) => `<a class="btn sm ${c.code === code ? "primary" : "ghost"}" href="#/sessions/${enc(c.code)}">${esc(csh(c.code))}</a>`).join("")}</div><div class="spacer"></div>
     ${S.sessions.map((b) => classCard(b, false)).join("")}`;
 };
-views.tutor = () => `<h1>AI Tutor</h1><p class="sub">Next phase: built from your ${esc(D.term)} slides and readings, with page references.</p><div class="panel empty">Not built yet: nothing here is generated until the materials are ingested.</div>`;
 
 // Minimal, safe markdown: input is escaped first, then a small set of constructs is formatted.
 function md(src) {
@@ -407,7 +259,7 @@ function dayBlocks(d) {
 }
 
 function courseDetail(c) {
-  return `<div class="panel"><header><div><h2>${esc(c.code)} · ${esc(c.name)}</h2><p>${esc(c.faculty || "")}</p></div><p>${esc(c.credits)} credits</p></header><div class="body">
+  return `<div class="panel"><header><div>${cname(c.code)}<p>${esc(c.faculty || "")}</p></div><p>${esc(c.credits)} credits</p></header><div class="body">
     <div class="grid g3">
       <div><div class="small muted">${esc(c.exam.kind || "Exam")}</div><b>${c.exam.at ? (c.exam.tba ? esc(`Week of ${fmtDate(c.exam.at, { day: "numeric", month: "long" })} – ${fmtDate(c.exam.end, { day: "numeric", month: "long" })}`) : `${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}–${esc(fmtTime(c.exam.end))}`) : "No sit-down exam"}</b>${c.exam.at ? `<div class="small">${c.exam.mode === "open_book" ? "Open book" : c.exam.mode === "closed_book" ? "Closed book" : "Mode not announced"}${c.exam.venue ? " · " + esc(c.exam.venue) : ""}</div>` : ""}${c.exam.notes ? `<div class="small muted">${esc(c.exam.notes)}</div>` : ""}<div class="src">${srcLink(c.exam.source)}</div></div>
       <div><div class="small muted">Classes</div><b>${c.slots && c.slots.length ? esc(c.slots.map((x) => `${x.day} ${x.start}`).join(" · ")) + (c.slots.some((x) => x.dates) ? `<div class="small muted">Visit weeks only: ${esc([...new Set(c.slots.flatMap((x) => (x.dates || "").split(",").filter(Boolean)))].sort().map((d) => fmtDate(d, { day: "numeric", month: "short" })).join(", "))}</div>` : "") : "—"}</b><div class="small">${esc(halfTag[c.half] || "")}${c.room ? " · " + esc(c.room) : ""}${c.enrolment !== "confirmed" ? ' · <span class="tag held_unknown">requested</span>' : ""}</div></div>
@@ -434,7 +286,10 @@ async function route() {
     if (!D) await load();
     header();
     const v = views[name] || views[""];
+    AFTER = null;
     $("#view").innerHTML = await v(arg && decodeURIComponent(arg));
+    if (location.hash !== LASTHASH) { window.scrollTo(0, 0); LASTHASH = location.hash; }  // new page: start at the top; re-render: keep place
+    if (AFTER) AFTER();
     const on = document.querySelector("[data-tt].on"); if (on && on.dataset.tt !== "all") on.click();
     $("#view").focus({ preventScroll: true });
   } catch (e) {
@@ -587,10 +442,10 @@ let CARD = null, SHOW = false, DRILL = null, DRILLSTAT = { n: 0, right: 0 }, MOC
 
 views.exam = async (arg) => {
   const [code = "MK-211", tab = "overview"] = (arg || "MK-211").split("/");
-  const c = D.courses.find((x) => x.code === code);
+  const c = D.courses.find((x) => x.code === code) || (await api(`/api/courses/${enc(code)}`).catch(() => null));
   if (!c) return `<div class="callout">Unknown course.</div>`;
   const tabs = [["overview", "Overview"], ...(code === "MK-211" ? [["learn", "Learn"], ["revise", "Revise"], ["flashcards", "Flashcards"], ["drills", "Numerical drills"]] : []), ["notes", code === "MK-211" ? "Guides" : "Notes"], ["mock", "Timed mock"]];
-  const head = `<h1>${esc(code)} · ${esc(c.name)}: Exam Prep</h1>
+  const head = `<h1>${esc(cnm(code))} <span class="code big">${esc(code)}</span></h1><p class="small muted">Exam prep</p>
     <p class="sub">${c.exam.mode === "closed_book" ? "Closed book: everything here is built for recall." : "Open book with AI allowed: built for speed in choosing and applying frameworks."} End-term ${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}${c.exam.notes ? ` · ${esc(c.exam.notes)}` : ""}.</p>
     <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/exam/${esc(code)}/${k}" class="${k === tab ? "on" : ""}">${esc(l)}</a>`).join("")}</nav><div class="spacer"></div>`;
   const docs = (await api("/api/derived")).filter((d) => d.course_code === code);
@@ -653,7 +508,7 @@ views.exam = async (arg) => {
   }
   // overview
   const fl = code === "MK-211" ? await api(`/api/prep/${code}/flashcards`) : null;
-  const days = D.plan.filter((d) => d.blocks.some((b) => b.course === code) || d.exams.includes(code));
+  const days = (D.plan || []).filter((d) => d.blocks.some((b) => b.course === code) || d.exams.includes(code));
   return head + `<div class="grid g4">
       <div class="panel kpi"><div class="label">End-term weight</div><div class="value num">${pct(c.standing.endTermWeight, 0)}</div><div class="hint">of the course</div></div>
       <div class="panel kpi"><div class="label">Preparation</div><div class="value num">${Math.round(c.prep.level * 100)}%</div><div class="hint">${fl ? `flashcards ${Math.round(fl.mastery * 100)}% mastered` : "set in Progress Tracker or via mock"}</div></div>
@@ -708,11 +563,11 @@ function tick() {
 // ── CGPA Intelligence ────────────────────────────────────────────────────────
 function cgpaView() {
   const g = D.cgpa;
-  if (g.status !== "ok") return `<h1>CGPA Intelligence</h1><div class="callout">${esc(g.note)}</div>`;
+  if (g.status !== "ok") return `<h1>CGPA history</h1><div class="callout">${esc(g.note)}</div>`;
   const [a, b] = g.pending, m = g.matrix;
   const heat = (v) => { const t = Math.max(0, Math.min(1, (v - g.afterPending.min) / (g.afterPending.max - g.afterPending.min || 1))); return `background:color-mix(in srgb, var(--accent) ${Math.round(t * 55)}%, transparent)`; };
   const last = g.terms.filter((t) => t.officialCgpa != null).at(-1);
-  return `<h1>CGPA Intelligence</h1>
+  return `<h1>CGPA history</h1>
   <p class="sub">On IIM Calcutta's 9-point scale (A+ 9 · A 8 · A− 7 · B+ 6 · B 5 · B− 4 · C+ 3 · F 0; pass/fail courses don't count). Credit-weighted: Σ(points × credits) ÷ Σ credits.</p>
   <section class="grid g4">
     <div class="panel kpi"><div class="label">Official CGPA</div><div class="value num">${last ? last.officialCgpa.toFixed(2) : "—"}</div><div class="hint">after ${esc(last?.term || "")} · <span class="tag ok">matches our calculation</span></div></div>
@@ -721,11 +576,11 @@ function cgpaView() {
     <div class="panel kpi"><div class="label">Each grade step</div><div class="value num">±${(g.stepPerGrade[a?.code] ?? 0).toFixed(2)}</div><div class="hint">CGPA per letter step in any 3-credit course this term</div></div>
   </section><div class="spacer"></div>
   ${g.expected ? `<div class="panel"><header><div><h2>Expected grades this term</h2><p>estimates from Courseweb marks, class ranks and your grade history; not official</p></div></header><div class="body scroll-x"><table><thead><tr><th>Course</th><th class="r">Credits</th><th>Expected</th><th>Range</th><th>Why</th></tr></thead><tbody>
-    ${g.expected.courses.map((x) => `<tr><td>${esc(x.code)} · ${esc(x.name)}</td><td class="r num">${x.credits}</td><td><b>${esc(x.grade)}</b></td><td>${esc(x.range.join(" – "))}</td><td class="small">${esc(x.why)}</td></tr>`).join("")}
+    ${g.expected.courses.map((x) => `<tr><td>${cname(x.code)}</td><td class="r num">${x.credits}</td><td><b>${esc(x.grade)}</b></td><td>${esc(x.range.join(" – "))}</td><td class="small">${esc(x.why)}</td></tr>`).join("")}
     <tr><td><b>This term</b></td><td class="r num">${g.expected.courses.reduce((s, x) => s + x.credits, 0)}</td><td><b>GPA ${g.expected.termGpa.toFixed(2)}</b></td><td>${g.expected.termGpaRange.map((v) => v.toFixed(2)).join(" – ")}</td><td class="small">CGPA after this term ≈ <b>${g.expected.cgpa.toFixed(2)}</b> (range ${g.expected.cgpaRange.map((v) => v.toFixed(2)).join(" – ")})</td></tr>
     </tbody></table>
     <details class="small"><summary>How your marks have mapped to grades (Courseweb)</summary><table>${g.calibration.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td><b>${esc(r[2])}</b></td></tr>`).join("")}</table><p class="src">Relative grading has been lenient for you: even bottom-20% ranks earned B; only the bottom ~3% fell to B−/C+. Mid-pack or better has earned B+.</p></details></div></div><div class="spacer"></div>` : ""}
-  ${m ? `<div class="panel"><header><div><h2>CGPA after this term, by your two end-term grades</h2><p>rows ${esc(m.rows)} (ECS) · columns ${esc(m.cols)} (IMC) · other courses held at expected: ${Object.entries(m.heldAt).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(", ")}</p></div></header><div class="body scroll-x"><table class="matrix"><thead><tr><th></th>${m.letters.map((l) => `<th class="r">${esc(l)}</th>`).join("")}</tr></thead><tbody>
+  ${m ? `<div class="panel"><header><div><h2>CGPA after this term, by your two end-term grades</h2><p>rows: ${esc(csh(m.rows))} · columns: ${esc(csh(m.cols))} · other courses held at expected: ${Object.entries(m.heldAt).map(([k, v]) => `${esc(csh(k))} ${esc(v)}`).join(", ")}</p></div></header><div class="body scroll-x"><table class="matrix"><thead><tr><th></th>${m.letters.map((l) => `<th class="r">${esc(l)}</th>`).join("")}</tr></thead><tbody>
     ${m.cells.map((row, i) => `<tr><th>${esc(m.letters[i])}</th>${row.map((v) => `<td class="r num" style="${heat(v)}">${v.toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody></table>
     <p class="src">Two B+ grades → ${m.cells[3][3].toFixed(2)}; ECS B + IMC B+ (expected) → ${m.cells[4][3].toFixed(2)}; two A− → ${m.cells[2][2].toFixed(2)}.</p></div></div><div class="spacer"></div>` : ""}
   <section class="grid g2">
@@ -741,7 +596,7 @@ function cgpaView() {
   </section><div class="spacer"></div>
   <div class="panel"><header><h2>Term by term</h2><p>every number from your grade sheet / AMS page</p></header><div class="body scroll-x"><table><thead><tr><th>Term</th><th class="r">Credits</th><th class="r">GPA</th><th class="r">CGPA</th><th>Official</th><th>Courses</th></tr></thead><tbody>
     ${g.terms.map((t) => `<tr><td>${esc(t.term)}</td><td class="r num">${t.credits}</td><td class="r num">${t.gpa.toFixed(2)}</td><td class="r num">${t.cgpa.toFixed(2)}</td><td>${t.officialGpa != null ? `${t.officialGpa.toFixed(2)} / ${t.officialCgpa.toFixed(2)} ${t.matches ? '<span class="tag ok">✓</span>' : '<span class="tag warn">differs</span>'}` : '<span class="muted small">AY 2025-26 courses · matched on Courseweb</span>'}</td>
-      <td class="small">${t.courses.map((c) => `<span title="${esc(c.title)} · ${c.credits} cr · source ${esc(c.source_id)}">${esc(/^T\d/.test(c.course_code) ? c.title.replace(/^Term [IV]+ /, "") : c.course_code)} <b>${esc(c.grade)}</b></span>`).join(" · ")}</td></tr>`).join("")}
+      <td class="small">${t.courses.map((c) => `<span title="${esc(c.title)} · ${c.credits} cr · source ${esc(c.source_id)}">${esc(/^T\d/.test(c.course_code) ? c.title.replace(/^Term [IV]+ /, "") : csh(c.course_code))} <span class="code">${esc(c.course_code)}</span> <b>${esc(c.grade)}</b></span>`).join(" · ")}</td></tr>`).join("")}
     </tbody></table>
     <p class="src">Pass/fail (no grade points): ${g.passFail.map((p) => esc(p[2])).join(", ")}.</p></div></div>
   <div class="spacer"></div>${g.caveats.map((c) => `<div class="callout">${esc(c)}</div>`).join('<div class="spacer"></div>')}`;
@@ -764,9 +619,10 @@ views.maximize = async () => {
     <div class="panel kpi"><div class="label">+1 grade point across Term VI</div><div class="value num">+${(vi.find((x) => x.credits === 15).byGpa["6"] - vi.find((x) => x.credits === 15).byGpa["5"]).toFixed(2)}</div><div class="hint">15 credits at B+ instead of B</div></div>
   </section><div class="spacer"></div>
 
-  <div class="panel"><header><div><h2>1 · Do these, in this order</h2><p>open weight × how soon it's due; each grade step anywhere is worth ${m.step.toFixed(3)} CGPA</p></div></header><div class="body">
-    ${m.items.map((it, i) => `<div class="act ${it.status}"><div class="act-h"><span class="num muted">${i + 1}</span><b>${esc(it.course)} · ${esc(it.item)}</b> ${tag[it.status] || ""} ${it.weight ? `<span class="chip">${it.weight}% of course</span>` : ""}<span class="muted small">${esc(it.dueText)}${it.hoursLeft != null ? " · " + esc(left(it.hoursLeft)) : ""}</span></div>
-      <ul>${it.actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>${it.weightNote ? `<p class="src">${esc(it.weightNote)}</p>` : ""}<p class="src">Source: ${esc(it.source)}</p></div>`).join("")}
+  <div class="panel"><header><div><h2>1 · Term V follow-ups</h2><p>set on 19 Nov; still-open checks first · each grade step anywhere is worth ${m.step.toFixed(3)} CGPA</p></div></header><div class="body">
+    ${m.items.filter((it) => it.status !== "passed").map((it, i) => `<div class="act ${it.status}"><div class="act-h"><span class="num muted">${i + 1}</span><b>${esc(csh(it.course))} · ${esc(it.item)}</b> ${tag[it.status] || ""} ${it.weight ? `<span class="chip">${it.weight}% of course</span>` : ""}<span class="muted small">${esc(it.dueText)}${it.hoursLeft != null ? " · " + esc(left(it.hoursLeft)) : ""}</span></div>
+      <ul>${it.actions.map((a) => `<li>${esc(a)}</li>`).join("")}
+    ${m.items.some((it) => it.status === "passed") ? `<details class="small"><summary>${m.items.filter((it) => it.status === "passed").length} items whose deadline has passed</summary><ul>${m.items.filter((it) => it.status === "passed").map((it) => `<li>${esc(csh(it.course))} · ${esc(it.item)} <span class="muted">(${esc(it.dueText)})</span></li>`).join("")}</ul></details>` : ""}</ul>${it.weightNote ? `<p class="src">${esc(it.weightNote)}</p>` : ""}<p class="src">Source: ${esc(it.source)}</p></div>`).join("")}
   </div></div><div class="spacer"></div>
 
   <section class="grid g2">
@@ -851,3 +707,375 @@ document.addEventListener("click", async (e) => {
   location.hash = b.dataset.next ? `#/exam/${b.dataset.code}/learn/${b.dataset.next}` : `#/exam/${b.dataset.code}/revise`;
   route();
 });
+
+// ═════════════════════════════════════════════════════════════════════════
+// AcademIQ v2 views (Dec 2026 upgrade). Course names come from the central
+// catalogue (/api/catalog): cnm/csh/cname render every course the same way.
+// ═════════════════════════════════════════════════════════════════════════
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const shiftDay = (iso, n) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
+const KIND = { reading: "Reading", case: "Case", chapter: "Chapter", listening: "Listening", exercise: "Exercise", video: "Video", assignment: "Assignment", quiz: "Quiz", submission: "Submission", presentation: "Presentation", exam: "Exam", admin: "Admin", other: "To do" };
+const relDay = (iso) => { const d = daysTo(iso); return d === 0 ? "Today" : d === 1 ? "Tomorrow" : d === -1 ? "Yesterday" : fmtDate(iso); };
+const PRI = { "Very High": "vh", High: "hi", Medium: "md", Low: "lo" };
+const priPill = (l) => `<span class="pri ${PRI[l] || "lo"}">${esc(l)}</span>`;
+const mins = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`);
+const keyOf = (t) => String(t).toLowerCase().split("(")[0].split(",")[0].replace(/[^a-z]/g, "").slice(0, 10); // mirrors agenda._key
+const greet = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+const doneBtn = (key, label = "Done") => `<button class="btn sm" data-tdone="${esc(key)}" title="Mark as done">${label}</button>`;
+const TASK_KIND = { read: "Read", prep: "Deadline", cp: "Discussion prep", task: "Deliverable", revise: "Revise" };
+
+function taskRow(t, opts = {}) {
+  const due = t.due ? `${relDay(t.due)}${t.due.length > 10 && t.due.slice(11) !== "23:59" ? ", " + t.due.slice(11, 16) : ""}` : "No deadline";
+  const flags = (t.flags || []).map((f) => `<span class="tag ${f === "over capacity" ? "estimated" : "warn"}">${esc(f)}</span>`).join(" ");
+  return `<div class="trow ${t.flags && t.flags.includes("overdue") ? "late" : ""}">
+    <div class="trow-main">
+      <div class="trow-top">${priPill(t.label)} <span class="tkind">${esc(TASK_KIND[t.kind] || t.kind)}</span> ${t.material === false ? '<span class="tag pending" title="The text hasn\'t been received digitally">material not received</span>' : ""} ${flags}</div>
+      <div class="trow-title">${t.link ? `<a href="${esc(t.link)}">${esc(t.title)}</a>` : esc(t.title)}</div>
+      <div class="small muted">${t.course ? `<b>${esc(csh(t.course))}</b> <span class="code">${esc(t.course)}</span> · ` : ""}${esc(due)} · ${esc(mins(t.minutes))}${t.why ? ` · ${esc(t.why)}` : ""}</div>
+      ${opts.detail && t.detail ? `<div class="small muted">${esc(t.detail)}</div>` : ""}
+    </div>
+    <div class="trow-act">${doneBtn(t.key)} <button class="btn sm ghost" data-tskip="${esc(t.key)}" title="Not doing this (it won't be rescheduled)">Skip</button></div>
+  </div>`;
+}
+
+// ── Command Center ───────────────────────────────────────────────────────
+views[""] = async () => {
+  const H = await api("/api/home");
+  const n = H.nextAction, P = H.progress;
+  const bar = (v, max) => `<div class="meter"><span style="width:${Math.min(100, max ? (100 * v) / max : 0)}%"></span></div>`;
+  const cls = H.classes.map((b) => `<li class="cl">
+      <div class="cl-time num">${esc(b.start)}</div>
+      <div><div>${cname(b.code)}</div>
+        <div class="small">${b.session ? `Session ${b.session}${b.sessionConfirmed ? "" : " (est.)"} · ` : ""}${esc(b.plan ? b.plan.title : "")}</div>
+        <div class="small muted">${esc(b.room || "")}${b.faculty ? " · " + esc(b.faculty.split(";")[0]) : ""}${b.cp.weight ? ` · participation ${b.cp.weight}%` : ""}</div>
+        ${b.readings.length ? `<div class="small">${b.readings.filter((r) => !r.optional).length} pre-read${b.readings.filter((r) => !r.optional).length === 1 ? "" : "s"} · ${b.readings.filter((r) => r.summary && r.summary.basis !== "general_knowledge").length} summarised · <a href="#/prereads">open pre-reads →</a></div>` : ""}
+      </div></li>`).join("");
+  const exams = H.exams.map((e) => `<li><div>${cname(e.code, true)}<div class="small muted">${esc(e.kind || "Exam")}${e.mode === "closed_book" ? " · closed book" : e.mode === "open_book" ? " · open book" : ""}</div></div>
+      <div class="r"><b class="num">${e.days}</b> <span class="small muted">days</span><div class="small muted">${e.tba ? `week of ${esc(fmtDate(e.at, { day: "numeric", month: "short" }))}` : esc(fmtDate(e.at))}</div></div></li>`).join("");
+  const dl = H.deadlines.map((d) => `<li><div><span class="tag calc">${esc(KIND[d.kind] || d.kind)}</span> ${esc(d.title)}<div class="small muted">${d.course_code ? esc(csh(d.course_code)) + " · " : ""}${esc(d.needBy ? relDay(d.needBy) + (d.needBy.slice(11, 16) && d.needBy.slice(11, 16) !== "23:59" ? ", " + d.needBy.slice(11, 16) : "") : d.due_text || "")}</div></div></li>`).join("");
+  return `<h1>${greet()}</h1>
+    <p class="sub">${esc(fmtDate(H.now.slice(0, 10), { weekday: "long", day: "numeric", month: "long" }))} · ${esc(H.term)} · ${H.classes.length} class${H.classes.length === 1 ? "" : "es"} today${H.readingMinutes ? ` · about ${mins(H.readingMinutes)} of pre-reading` : ""}</p>
+    ${n ? `<section class="next panel"><div class="body">
+      <div class="label">Do this next</div>
+      <h2>${esc(n.title)}</h2>
+      <p>${n.course ? `${esc(cnm(n.course))} <span class="code">${esc(n.course)}</span> · ` : ""}<b>${esc(mins(n.minutes))}</b>${n.due ? ` · needed by ${esc(relDay(n.due))}${n.due.slice(11, 16) !== "23:59" ? " " + esc(n.due.slice(11, 16)) : ""}` : ""}</p>
+      <p class="why"><b>Why it matters:</b> ${esc(n.why)}${n.weight ? ` (feeds ${n.weight}% of the course grade)` : ""}.</p>
+      <div class="row">${n.link ? `<a class="btn primary" href="${esc(n.link)}">Open</a>` : ""}${doneBtn(n.key, "Mark done")}</div>
+    </div></section>` : `<div class="panel empty">Nothing pending. Enjoy the break.</div>`}
+    <div class="grid g2">
+      <div class="panel"><header><h2>Today's classes</h2><p><a href="#/agenda">Class prep →</a></p></header><div class="body">${cls ? `<ul class="clist">${cls}</ul>` : '<p class="muted">No more classes today.</p>'}</div></div>
+      <div class="panel"><header><h2>Due in the next 7 days</h2><p><a href="#/agenda">All deadlines →</a></p></header><div class="body">${dl ? `<ul class="dlist">${dl}</ul>` : '<p class="muted">Nothing due.</p>'}</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="panel"><header><h2>Most important tasks</h2><p><a href="#/planner">Study plan →</a></p></header><div class="body">${H.topTasks.length ? H.topTasks.map((t) => taskRow(t)).join("") : '<p class="muted">All done for today.</p>'}</div></div>
+      <div class="panel"><header><h2>Upcoming exams</h2><p><a href="#/prep">Exam prep →</a></p></header><div class="body"><ul class="elist">${exams || '<li class="muted">None scheduled.</li>'}</ul></div></div>
+    </div>
+    <div class="panel"><header><h2>Your progress</h2><p><a href="#/priorities">Priorities →</a></p></header><div class="body grid g3 tight">
+      <div><div class="label">Studied today</div><b class="num">${mins(P.todayDoneMin)}</b> <span class="small muted">of ${mins(P.todayPlannedMin)} planned</span>${bar(P.todayDoneMin, P.todayPlannedMin)}</div>
+      <div><div class="label">Pre-readings done (7 days)</div><b class="num">${P.readsDoneWeek}</b> <span class="small muted">· ${P.readsOpenWeek} still open this week</span>${bar(P.readsDoneWeek, P.readsDoneWeek + P.readsOpenWeek)}</div>
+      <div><div class="label">Revision for exams</div>${P.revision.map((r) => `<div class="small">${esc(csh(r.code))}: <b class="num">${r.revised}/${r.held}</b> sessions revised${bar(r.revised, r.held || 1)}</div>`).join("") || '<span class="muted small">No exams this term.</span>'}</div>
+    </div></div>
+    ${H.missed.length ? `<div class="callout">You missed ${H.missed.length} pre-reading${H.missed.length > 1 ? "s" : ""} for classes already held: ${H.missed.map((t) => `${esc(t.title)} (${esc(csh(t.course))})`).join("; ")}. Skim them before the next session, or <a href="#/planner">mark them done or skip them</a>.</div>` : ""}`;
+};
+
+// ── Class prep & deadlines ───────────────────────────────────────────────
+function concepts(b) {
+  const t = (b.plan && b.plan.topics) || "";
+  return t.split(/;|\.(?=\s)|\n/).map((x) => x.trim()).filter((x) => x.length > 3).slice(0, 6);
+}
+function readList(b, done) {
+  const rs = (b.plan ? b.plan.readings : []).concat(b.items.filter((i) => ["reading", "case"].includes(i.kind)).map((i) => ({ title: i.title, kind: i.kind, emailed: true })));
+  const group = (label, list) => list.length ? `<div class="rgroup"><div class="label">${label}</div><ul class="checks">${list.map((r) => {
+    const k = `read:${b.code}:${b.session}:${keyOf(r.title)}`, isDone = done.has(k);
+    return `<li class="${isDone ? "done" : ""}"><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> ${esc(r.title)}${r.itemId || r.emailed ? ' <span class="small">· <a href="' + esc(r.sourceUrl || "#/agenda") + '" target="_blank" rel="noopener noreferrer">sent by email</a></span>' : ""}
+      ${r.optional ? "" : isDone ? '<span class="tag ok">read ✓</span>' : `<button class="btn sm ghost" data-tdone="${esc(k)}">Mark read</button>`}</li>`;
+  }).join("")}</ul></div>` : "";
+  return group("Cases", rs.filter((r) => r.kind === "case")) + group("Required reading", rs.filter((r) => r.kind !== "case" && !r.optional)) + group("Optional", rs.filter((r) => r.optional));
+}
+function classCard(b, open, done = new Set()) {
+  const prof = (b.faculty || "").split(";")[0].trim();
+  return `<details class="panel cls" ${open ? "open" : ""}><summary>
+      <div class="cls-h"><div class="cls-when"><b>${esc(relDay(b.date))}</b><span class="num">${esc(b.start)}</span></div>
+      <div class="cls-what">${cname(b.code)}<div class="small"><b>${b.session ? `S${b.session}${b.sessionConfirmed ? "" : "?"}` : "Extra slot"}</b> · ${esc(b.plan ? b.plan.title : "No session plan")}</div>
+        <div class="small muted">${esc(b.room || "")}${prof ? " · " + esc(prof) : ""}${b.cp.weight ? ` · participation ${b.cp.weight}%` : ""}${b.plan && b.plan.deliverable ? ` · <b class="due">Due: ${esc(b.plan.deliverable)}</b>` : ""}</div></div></div></summary>
+    <div class="body cls-body">
+      <section><h3>1 · What this class is about</h3><p>${esc(b.plan ? b.plan.title : b.name)}.${b.plan && b.plan.activity ? ` <span class="muted">Format: ${esc(b.plan.activity)}.</span>` : ""}</p></section>
+      ${concepts(b).length ? `<section><h3>2 · Concepts to understand</h3><ul>${concepts(b).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}
+      <section><h3>3 · Read before class</h3>${readList(b, done) || '<p class="muted small">No reading listed for this session.</p>'}
+        ${b.plan && b.plan.readings.length ? `<p class="small"><a href="#/prereads/${esc(b.date)}">Summaries for ${esc(relDay(b.date).toLowerCase())} →</a></p>` : ""}</section>
+      ${b.brief ? `<section><h3>4 · Questions and discussion points</h3><div class="doc small-doc">${md(b.brief.body_md)}</div><p class="src">AI-written (${esc(b.brief.generated_by)}, ${esc(b.brief.created_at.slice(0, 10))}). Check facts against the reading.</p></section>` : ""}
+      ${b.prev ? `<section><h3>5 · Connects to last session</h3><p class="small"><b>S${b.prev.session_no}: ${esc(b.prev.title)}</b>${b.prev.topics ? ` · ${esc(b.prev.topics.slice(0, 180))}` : ""}</p></section>` : ""}
+      <section><h3>How this course is graded</h3><p class="small">${b.grading.map((g) => `${esc(g.name)} <b>${g.weight}%</b>${g.status !== "confirmed" ? ' <span class="tag estimated">estimate</span>' : ""}`).join(" · ")}</p>
+        ${b.cp.tactics.length ? `<details class="small"><summary>How to score participation here</summary><ul>${b.cp.tactics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""}</section>
+      ${b.session && !b.sessionConfirmed ? `<p class="small muted">Session number is estimated from the timetable. <button class="btn sm ghost" data-held="${esc(b.code)}|${b.session}|${b.date}|${b.start}">This class is S${b.session} ✓</button> <button class="btn sm ghost" data-cancel="${esc(b.code)}|${b.session}|${b.date}|${b.start}">Cancelled</button></p>` : ""}
+    </div></details>`;
+}
+views.agenda = async () => {
+  const [A, Pl] = await Promise.all([api("/api/agenda"), api("/api/plan")]);
+  const ls = A.runs.find((r) => ["gmail", "courseweb"].includes(r.channel));
+  const latest = A.runs.filter((r) => ["gmail", "courseweb"].includes(r.channel)).filter((r, i, a) => a.findIndex((x) => x.channel === r.channel) === i);
+  const syncLine = ls ? `Last synced ${esc(fmtDate(ls.finished_at.replace(" ", "T") + "Z"))} ${esc(fmtTime(ls.finished_at.replace(" ", "T") + "Z"))} · ${latest.map((r) => `${esc(r.channel)} <span class="tag ${r.status === "ok" ? "ok" : "warn"}">${esc(r.status)}</span>`).join(" ")}` : "Not synced yet";
+  const all = Pl.days.flatMap((d) => d.tasks);
+  const todayIso = Pl.days[0].date;
+  const must = all.filter((t) => t.day === todayIso || (t.flags || []).includes("overdue"));
+  const waiting = all.concat(Pl.upcoming).filter((t) => t.material === false && t.day !== todayIso);
+  const upcoming = all.filter((t) => t.day !== todayIso && t.material !== false && t.kind !== "revise").concat(Pl.upcoming);
+  const done = new Set(Pl.recentDone.filter((x) => x.status === "done").map((x) => x.task_key));
+  const tab = (() => { try { return localStorage.getItem("aq-bucket") || "must"; } catch { return "must"; } })();
+  const buckets = [["must", "Must do today", must], ["upcoming", "Upcoming", upcoming], ["waiting", "Waiting for material", waiting], ["done", "Completed", Pl.recentDone]];
+  const cur = buckets.find((x) => x[0] === tab) || buckets[0];
+  const list = cur[0] === "done"
+    ? (cur[2].length ? cur[2].map((x) => `<div class="trow done"><div class="trow-main"><div class="trow-title">${esc(x.title || x.task_key)}</div><div class="small muted">${x.course ? esc(csh(x.course)) + " · " : ""}${x.status === "done" ? "done" : "skipped"} ${esc(relDay(x.day))}${x.minutes ? " · " + mins(x.minutes) : ""}</div></div><div class="trow-act"><button class="btn sm ghost" data-tundo="${esc(x.task_key)}">Undo</button></div></div>`).join("") : '<p class="muted">Nothing completed in the last 7 days yet.</p>')
+    : (cur[2].length ? cur[2].map((t) => taskRow(t, { detail: true })).join("") : `<p class="muted">${cur[0] === "waiting" ? "Nothing waiting: every upcoming reading has its text." : "Nothing here."}</p>`);
+  const today = A.classes.filter((b) => daysTo(b.at) === 0), later = A.classes.filter((b) => daysTo(b.at) > 0);
+  const cw = latest.find((r) => r.channel === "courseweb");
+  return `<h1>Class prep &amp; deadlines</h1>
+    <p class="sub">Everything each class needs and everything due, from your IIMC mail, Courseweb and course outlines. ${syncLine}</p>
+    ${cw && cw.status !== "ok" ? `<div class="callout">Courseweb wasn't read in the last sync (${esc((cw.summary || "").split(". ")[0].replace(/^skipped:\s*/, ""))}). Log in to Courseweb in Chrome; the next sync will pick it up.</div>` : ""}
+    <div class="panel"><header><div class="seg" role="tablist">${buckets.map(([k, l, xs]) => `<button role="tab" data-bucket="${k}" class="${k === cur[0] ? "on" : ""}" aria-selected="${k === cur[0]}">${esc(l)} <span class="count">${xs.length}</span></button>`).join("")}</div></header>
+      <div class="body">${list}</div></div>
+    <h2 class="sec">Today's classes</h2>${today.length ? today.map((b) => classCard(b, true, done)).join("") : `<div class="panel empty">No more classes today.</div>`}
+    <h2 class="sec">Next 7 days</h2>${later.map((b, i) => classCard(b, i < 1, done)).join("") || `<div class="panel empty">Nothing scheduled.</div>`}
+    <h2 class="sec">Where participation counts most</h2>
+    <div class="panel"><div class="body scroll-x"><table><tbody>${A.cp.map((x) => `<tr><td>${cname(x.code)}</td><td class="r"><b class="num">${x.weight ? x.weight + "%" : "—"}</b><div class="small muted">${esc(x.components || "no separate participation mark")}</div></td><td class="small">${x.next ? `next class ${esc(relDay(x.next.date))} ${esc(x.next.start)}` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
+};
+
+// ── Pre-reads for the day (reading modes) ───────────────────────────────
+const MODES = [
+  ["quick", "Quick summary", ["executive summary"]],
+  ["detailed", "Detailed explanation", null],
+  ["class", "Class preparation", ["why it's assigned", "central argument", "critical analysis", "questions likely in class", "managerial implications"]],
+  ["exam", "Exam revision", ["key concepts and frameworks", "statistics and evidence", "main examples", "exam takeaways"]],
+];
+const AI_SECTIONS = ["critical analysis", "limitations and counterarguments", "managerial implications", "questions likely in class", "exam takeaways"];
+function sections(body) {
+  const parts = body.split(/\n(?=### )/);
+  const lead = parts[0].startsWith("### ") ? "" : parts.shift();
+  return { lead, list: parts.map((p) => { const h = p.slice(4).split("\n")[0].trim(); return { h, key: h.toLowerCase(), body: p.slice(4 + h.length).trim() }; }) };
+}
+function renderSummary(s, mode) {
+  const S = sections(s.body_md);
+  const want = (MODES.find((m) => m[0] === mode) || MODES[1])[2];
+  const pick = want ? S.list.filter((x) => want.some((w) => x.key.startsWith(w))) : S.list;
+  const legacy = !S.list.some((x) => x.key.startsWith("executive summary"));
+  const shown = legacy && want ? S.list : pick; // older summaries without the standard headings show in full
+  return `${md(S.lead)}${shown.map((x) => {
+    const ai = AI_SECTIONS.some((a) => x.key.startsWith(a));
+    return `<section class="sum-sec"><h4 class="md-h3">${esc(x.h)} <span class="srcbadge ${ai ? "ai" : "txt"}">${ai ? "AI interpretation" : "From the text"}</span></h4>${md(x.body.replace(/^\*AI interpretation\.\*\s*/, ""))}</section>`;
+  }).join("")}${legacy && want ? '<p class="src">This summary predates the standard structure, so it is shown in full.</p>' : ""}`;
+}
+views.prereads = async (day) => {
+  day = day || isoDay(new Date());
+  const P = await api(`/api/prereads?day=${day}`);
+  const mode = (() => { try { return localStorage.getItem("aq-mode") || "detailed"; } catch { return "detailed"; } })();
+  const done = new Set(P.doneKeys || []);
+  const readsOf = (c) => c.readings;
+  const real = (r) => r.summary && r.summary.basis !== "general_knowledge";
+  const nRead = P.classes.reduce((s, c) => s + readsOf(c).filter((r) => !r.optional).length, 0);
+  const nSum = P.classes.reduce((s, c) => s + readsOf(c).filter(real).length, 0);
+  const minsTot = P.classes.reduce((s, c) => s + c.readMinutes, 0);
+  const nav = `<div class="row pr-nav"><a class="btn sm ghost" href="#/prereads/${shiftDay(day, -1)}">← Previous day</a>
+    <a class="btn sm ${day === isoDay(new Date()) ? "primary" : "ghost"}" href="#/prereads/${isoDay(new Date())}">Today</a>
+    <a class="btn sm ghost" href="#/prereads/${shiftDay(day, 1)}">Next day →</a>
+    <input type="date" id="prday" value="${esc(day)}" aria-label="Pick a day" />
+    <button id="prprint" class="btn sm ghost">Print / save as PDF</button></div>
+    <div class="seg modes" role="tablist" aria-label="Reading mode">${MODES.map(([k, l]) => `<button role="tab" data-mode="${k}" class="${k === mode ? "on" : ""}" aria-selected="${k === mode}">${esc(l)}</button>`).join("")}</div>`;
+  const head = `<h1>Pre-reads · ${esc(fmtDate(day, { weekday: "long", day: "numeric", month: "long" }))}</h1>
+    <p class="sub">Every case and reading for the day's classes in the same structure. Sections marked <span class="srcbadge txt">From the text</span> report the author (with page numbers); <span class="srcbadge ai">AI interpretation</span> is analysis added on top. Nothing is summarised from a text that hasn't been received.</p>${nav}`;
+  if (!P.classes.length) return head + `<div class="panel empty">No classes on this day.</div>`;
+  const card = (c, r) => {
+    const s = r.summary, ok = real(r), k = `read:${c.code}:${c.session}:${keyOf(r.title)}`, isDone = done.has(k);
+    const status = ok ? `<span class="tag ok">Summary from the ${s.basis === "full_text" ? "full" : "partial"} text</span>${s.read_minutes ? ` · original ≈ ${s.read_minutes} min` : ""}`
+      : `<span class="tag pending">Not received</span> <span class="muted">No copy has arrived by email, Drive or Courseweb${r.optional ? "" : ". Use the handout or library copy"}.</span>`;
+    return `<details class="panel pr-card ${isDone ? "is-done" : ""}" data-k="${esc(k)}" ${ok && !isDone ? "open" : ""}><summary>
+        <div class="pr-title"><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> <b>${esc(r.title)}</b>${r.optional ? ' <span class="small muted">(optional)</span>' : ""}</div>
+        <div class="small">${status}</div>
+        <div class="pr-act">${r.optional ? "" : isDone ? '<span class="tag ok">read ✓</span>' : `<button class="btn sm ghost" data-tdone="${esc(k)}">Mark as read</button>`}</div></summary>
+      ${ok ? `<div class="body doc pr-body">${renderSummary(s, mode)}<p class="src">Written by ${esc(s.generated_by)} on ${esc(s.created_at.slice(0, 10))} from ${esc(s.source_ref || "the source document")}. Check key facts against the original.</p></div>`
+        : s ? `<div class="body"><details class="small"><summary>Background primer (AI, not from the assigned text)</summary><div class="doc pr-body">${md(s.body_md)}</div></details></div>` : ""}
+    </details>`;
+  };
+  const toc = `<div class="grid g4 tight pr-kpis">
+      <div class="panel kpi"><div class="label">Classes</div><div class="value num">${P.classes.length}</div></div>
+      <div class="panel kpi"><div class="label">Required pre-reads</div><div class="value num">${nRead}</div><div class="hint">${nSum} summarised from the text</div></div>
+      <div class="panel kpi"><div class="label">Reading the originals</div><div class="value num">${minsTot ? "~" + mins(minsTot) : "—"}</div><div class="hint">where length is known</div></div>
+      <div class="panel kpi"><div class="label">Done</div><div class="value num">${P.classes.reduce((s, c) => s + readsOf(c).filter((r) => done.has(`read:${c.code}:${c.session}:${keyOf(r.title)}`)).length, 0)}/${nRead}</div><div class="hint">marked as read</div></div>
+    </div>`;
+  return head + toc + P.classes.map((c, i) => `<section id="pr-c${i}" class="pr-class">
+      <div class="pr-class-h"><div class="cls-when"><b class="num">${esc(c.start)}</b></div><div>${cname(c.code)}
+        <div class="small"><b>${c.session ? "S" + c.session + (c.sessionConfirmed ? "" : "?") : ""}</b> · ${esc(c.plan ? c.plan.title : "")} · ${esc(c.room || "")}${c.cp.weight ? ` · participation ${c.cp.weight}%` : ""}</div></div></div>
+      ${c.readings.length ? c.readings.map((r) => card(c, r)).join("") : `<div class="panel empty">No pre-reading for this session.${c.plan && c.plan.activity ? " Format: " + esc(c.plan.activity) + "." : ""}</div>`}
+    </section>`).join("");
+};
+views.reading = async (arg) => {
+  const p = (arg || "").split("/"); const key = p.pop(), session = p.pop(), code = p.join("/");
+  const S = await api(`/api/sessions/${enc(code)}`);
+  const m = S.sessions.find((x) => String(x.session) === String(session));
+  if (!m) return `<div class="callout">Session not found.</div>`;
+  const html = await views.prereads(m.date);
+  AFTER = () => { const el = document.querySelector(`[data-k="read:${CSS.escape(code)}:${CSS.escape(session)}:${CSS.escape(key)}"]`); if (el) { el.open = true; el.scrollIntoView({ block: "start" }); } };
+  return html;
+};
+
+// ── Study plan (adaptive) ────────────────────────────────────────────────
+views.planner = async () => {
+  const P = await api("/api/plan");
+  const t0 = P.today;
+  const withBreaks = (tasks) => { let run = 0; return tasks.map((t, i) => { run += t.minutes; const br = run >= 90 && i < tasks.length - 1 ? (run = 0, '<div class="break">Break · 15 min</div>') : ""; return taskRow(t) + br; }).join(""); };
+  const day = (d, i) => `<div class="panel pday ${i === 0 ? "today" : ""}"><header><div><h2>${i === 0 ? "Today" : esc(fmtDate(d.date))}</h2>
+      <p>${mins(d.plannedMin)} planned of ${mins(d.capacityMin)} available${i === 0 && d.capacityMin < d.hoursSet * 60 ? " (after classes and the time already gone)" : ""}${d.plannedMin > d.capacityMin ? ' · <span class="tag warn">over capacity</span>' : ""}</p></div>
+      <label class="small hrs">Study hours <input type="number" min="0" max="16" step="0.5" value="${d.hoursSet}" data-dayhours="${esc(d.date)}" aria-label="Study hours for ${esc(d.date)}" /></label></header>
+    <div class="body">${d.tasks.length ? withBreaks(d.tasks) : '<p class="muted small">Free: nothing scheduled.</p>'}</div></div>`;
+  const wk = P.week.map((w) => `<div class="wk"><div class="wk-bar"><span style="height:${Math.min(100, (100 * w.doneMin) / Math.max(60, w.capacityMin))}%"></span></div><div class="small muted">${esc(fmtDate(w.date, { weekday: "short" }))}</div><div class="small num">${mins(w.doneMin)}</div></div>`).join("");
+  return `<h1>Study plan</h1>
+    <p class="sub">Built from your timetable, pre-readings, deadlines and exam dates. Earliest deadline first, then priority; today only counts the hours left after your classes. Mark tasks done or skip them and the plan re-fills. Unfinished tasks roll forward automatically.</p>
+    <section class="grid g3">
+      <div class="panel kpi"><div class="label">Today</div><div class="value num">${mins(t0.doneMin)}</div><div class="hint">done of ${mins(t0.plannedMin)} planned</div><div class="meter"><span style="width:${Math.min(100, t0.plannedMin ? (100 * t0.doneMin) / t0.plannedMin : 0)}%"></span></div></div>
+      <div class="panel kpi"><div class="label">Default study hours per day</div><div class="value num">${(D.settings.hoursPerDay)} h</div><div class="hint"><input type="number" id="hpd" min="0" max="16" step="0.5" value="${D.settings.hoursPerDay}" aria-label="Default hours per day" /> <button id="savehpd" class="btn sm">Update</button></div></div>
+      <div class="panel kpi"><div class="label">Last 7 days</div><div class="wkrow">${wk}</div></div>
+    </section>
+    ${P.missed.length ? `<div class="panel"><header><h2>Missed</h2><p>pre-readings for classes already held</p></header><div class="body">${P.missed.map((t) => taskRow(t)).join("")}</div></div>` : ""}
+    ${P.days.map(day).join("")}
+    ${P.upcoming.length ? `<div class="panel"><header><h2>Later</h2><p>beyond the 7-day plan</p></header><div class="body">${P.upcoming.map((t) => taskRow(t)).join("")}</div></div>` : ""}
+    ${P.revisionBacklog ? `<p class="src">${P.revisionBacklog} revision task${P.revisionBacklog > 1 ? "s" : ""} wait for free time; they're scheduled as days open up, always before the exam.</p>` : ""}`;
+};
+
+// ── Study priorities ─────────────────────────────────────────────────────
+views.priorities = async () => {
+  const R = await api("/api/course-priorities");
+  return `<h1>Study priorities</h1>
+    <p class="sub">Each course is ranked by how much work is due and how soon, how much of the grade is still open, credits, how prepared you are, and how close the exam is. Adjust your preparation and the ranking, plan and dashboard update immediately.</p>
+    ${R.map((x, i) => `<div class="panel prio"><div class="body">
+      <div class="prio-h"><span class="rank num">${i + 1}</span>${priPill(x.label)}<div class="prio-name">${cname(x.code)}</div></div>
+      <ul class="why-list">${x.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>
+      ${x.weak.length ? `<div class="small"><b>Topics to revise next:</b> ${x.weak.map((w) => `S${w.session} ${esc(w.title)}`).join(" · ")}</div>` : ""}
+      ${x.hasExam ? `<div class="prep-ctl"><label class="small">How prepared are you for the ${esc((x.examKind || "exam").toLowerCase())}? <b class="num" id="pv-${esc(x.code.replace(/\W/g, "_"))}">${Math.round(x.prep.level * 100)}%</b></label>
+        <input type="range" min="0" max="100" step="5" value="${Math.round(x.prep.level * 100)}" data-prep="${esc(x.code)}" aria-label="Preparation for ${esc(cnm(x.code))}" />
+        <select data-diff="${esc(x.code)}" aria-label="Difficulty">${[["0.8", "Easier for me"], ["1", "Average"], ["1.2", "Harder"], ["1.3", "Much harder"]].map(([v, l]) => `<option value="${v}" ${Number(v) === x.prep.difficulty ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <button class="btn sm primary" data-saveprep="${esc(x.code)}">Save &amp; re-rank</button></div>` : ""}
+    </div></div>`).join("")}
+    <details class="panel"><summary class="body">How the ranking works</summary><div class="body small">
+      <p>Each open task (pre-reading, deadline, discussion prep, revision) scores <i>stake ÷ days left</i>, where stake is the share of the grade it feeds. A course's score adds up its tasks, plus the exam still to come (exam weight × (1 − preparation) × difficulty ÷ days to the exam, ×1.15 if closed book), all scaled by credits. Labels compare each course with the busiest one (square-root scale): Very High ≥ 75%, High ≥ 45%, Medium ≥ 20%, otherwise Low.</p></div></details>`;
+};
+
+// ── CGPA Maximizer: Term VI section (prepended to the existing page) ────
+const PROV = { verified: ["Verified", "ok"], estimate: ["Estimate", "estimated"], "your entry": ["Your entry", "calc"], "your estimate": ["Your estimate", "calc"] };
+const provTag = (p) => `<span class="tag ${(PROV[p] || ["", ""])[1]}">${esc((PROV[p] || [p])[0])}</span>`;
+const _oldMax = views.maximize;
+views.maximize = async () => {
+  const [M, old] = await Promise.all([api("/api/maximize/current"), _oldMax()]);
+  const sc = Object.entries(M.finalCgpaByTermGpa);
+  const vi = `<div class="panel"><header><div><h2>${esc(M.term)}: what you can still change</h2><p>${M.credits} credits · every assessment below is still open unless marked</p></div></header><div class="body">
+      <div class="grid g4 tight">${sc.map(([g, v]) => `<div class="kpi"><div class="label">Term GPA ${g} (${({ 4: "B−", 5: "B", 6: "B+", 7: "A−" })[g]})</div><div class="value num">${v.toFixed(2)}</div><div class="hint">final CGPA</div></div>`).join("")}</div>
+      ${M.courses.map((x) => `<details class="mx" ${x.stepCgpa >= 0.03 ? "open" : ""}><summary><div>${cname(x.code)}</div><div class="small">${x.credits} credits · one grade step here = <b class="num">±${x.stepCgpa.toFixed(3)}</b> CGPA · ${x.openWeight}% still open${x.estimated ? ' · <span class="tag estimated">weights estimated</span>' : ""}</div></summary>
+        <div class="scroll-x"><table><thead><tr><th>Assessment</th><th class="r">Weight</th><th>Marks</th><th>Source</th></tr></thead><tbody>
+        ${x.components.map((k) => `<tr><td>${esc(k.name)}${k.isExam ? ' <span class="tag">exam</span>' : ""}${k.note ? `<div class="small muted">${esc(k.note)}</div>` : ""}</td><td class="r num">${k.weight}%</td>
+          <td class="small">${k.marks.length ? k.marks.map((m) => `${esc(m.name)}: <b class="num">${m.obtained}/${m.outOf}</b> ${provTag(m.provenance)}`).join("<br>") : k.estimate.length ? k.estimate.map((e) => `estimate ${e.pct}% ${provTag(e.provenance)}`).join("<br>") : '<span class="muted">not yet assessed</span>'}</td>
+          <td>${provTag(k.provenance)}</td></tr>`).join("")}</tbody></table></div>
+        ${x.hasExam ? `<p class="small"><b>Exam score needed</b> for a course total of ${x.required.filter((r) => [60, 70, 80].includes(r.target)).map((r) => `${r.target}%: ${reqText(r)}`).join(" · ")}</p>` : ""}
+        <div class="small"><b>What to do:</b><ul>${x.actions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div></details>`).join("")}
+      <details class="small"><summary>Assumptions and gaps</summary><ul>${M.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>
+    </div></div><div class="spacer"></div><h2 class="sec">Term V results and your scoring pattern</h2>`;
+  return old.replace(/(<section class="grid g4">)/, vi + "$1");
+};
+
+// ── Exam preparation hub ─────────────────────────────────────────────────
+views.prep = async () => {
+  const [H, docs] = await Promise.all([api("/api/home"), api("/api/derived")]);
+  const cov = Object.fromEntries(H.progress.revision.map((r) => [r.code, r]));
+  const kits = [...new Set(docs.map((d) => d.course_code))].filter((c) => MOCK[c]);
+  return `<h1>Exam preparation</h1><p class="sub">Every sit-down exam this term, how ready you are, and what to revise next. Revision tasks come from the sessions already held and are scheduled in your study plan before each exam.</p>
+    <div class="grid g2">${H.exams.map((e) => { const r = cov[e.code] || { held: 0, revised: 0, weak: [] }; return `<div class="panel"><header><div>${cname(e.code)}<p>${esc(e.kind || "Exam")} · ${e.tba ? `week of ${esc(fmtDate(e.at, { day: "numeric", month: "short" }))} (date not announced)` : esc(fmtDate(e.at))} · ${e.mode === "closed_book" ? "closed book" : e.mode === "open_book" ? "open book" : "mode not announced"}</p></div><div class="r"><b class="num big">${e.days}</b><div class="small muted">days</div></div></header>
+      <div class="body"><div class="small">Sessions revised: <b class="num">${r.revised}/${r.held}</b></div><div class="meter"><span style="width:${r.held ? (100 * r.revised) / r.held : 0}%"></span></div>
+      ${r.weak.length ? `<div class="small"><b>Revise next:</b><ul>${r.weak.map((w) => `<li>S${w.session} · ${esc(w.title)} <button class="btn sm ghost" data-tdone="rev:${esc(e.code)}:${w.session}">Revised ✓</button></li>`).join("")}</ul></div>` : '<p class="small muted">Nothing to revise yet: sessions get added as they are held.</p>'}
+      <p class="small"><a href="#/sessions/${enc(e.code)}">All sessions and readings →</a> · <a href="#/tutor/${enc(e.code)}">Practise with the AI Tutor →</a></p></div></div>`; }).join("") || '<div class="panel empty">No sit-down exams this term.</div>'}</div>
+    ${kits.length ? `<h2 class="sec">Exam kits from earlier terms</h2><div class="grid g3">${kits.map((c) => `<a class="panel nextcard" href="#/exam/${enc(c)}"><div class="body">${cname(c)}<div class="small muted">Notes, flashcards, drills and timed mocks</div></div></a>`).join("")}</div>` : ""}`;
+};
+
+// ── Course material library + search ───────────────────────────────────
+views.library = async () => {
+  const mats = await api("/api/materials");
+  const q = (() => { try { return sessionStorage.getItem("aq-q") || ""; } catch { return ""; } })();
+  const by = {};
+  for (const m of mats) ((by[CAT[m.course_code]?.term || "Other"] ||= {})[m.course_code] ||= []).push(m);
+  const terms = Object.keys(by).sort().reverse();
+  AFTER = () => { const q = $("#sq"); if (q && q.value) runSearch(q.value); };
+  return `<h1>Course material library</h1><p class="sub">Everything AcademIQ has read, grouped by term and course, with its source. Search covers session plans, reading summaries, class briefs, notes, materials and email items.</p>
+    <form class="searchbar" id="sform"><input type="search" id="sq" placeholder="Search all your course material, e.g. agglomeration, bid-rent, institutions" value="${esc(q)}" aria-label="Search course material" /><button class="btn primary">Search</button></form>
+    <div id="sres"></div>
+    ${terms.map((t) => `<h2 class="sec">${esc(t)}</h2>` + Object.entries(by[t]).map(([code, list]) => `<details class="panel"><summary class="body">${cname(code)} <span class="small muted">${list.length} files · ${list.reduce((s, m) => s + (m.pages || 0), 0)} slides/pages</span></summary><div class="body scroll-x"><table>
+      <thead><tr><th>Session</th><th>File</th><th>Type</th><th>Status</th><th class="r">Pages</th><th>Source</th></tr></thead><tbody>
+      ${list.map((m) => `<tr><td class="num">${esc(m.session || "")}</td><td>${esc(m.title)}${m.status_note ? `<div class="small muted">${esc(m.status_note)}</div>` : ""}</td><td class="small">${esc(m.kind)}</td><td><span class="tag ${m.status === "extracted" ? "ok" : "warn"}">${esc(m.status)}</span></td><td class="r num">${m.pages ?? "—"}</td><td class="src">${m.source_url ? `<a href="${esc(m.source_url)}" target="_blank" rel="noopener noreferrer">${esc(m.source_subject || "")}</a>` : esc(m.source_subject || "")}</td></tr>`).join("")}
+      </tbody></table></div></details>`).join("")).join("")}
+    ${!mats.length ? '<div class="panel empty">No files ingested yet.</div>' : ""}`;
+};
+async function runSearch(q) {
+  try { sessionStorage.setItem("aq-q", q); } catch {}
+  const el = $("#sres"); if (!el) return;
+  if (q.trim().length < 2) { el.innerHTML = ""; return; }
+  const R = await api(`/api/search?q=${encodeURIComponent(q)}`);
+  el.innerHTML = `<div class="panel"><header><h2>${R.length} result${R.length === 1 ? "" : "s"} for "${esc(q)}"</h2></header><div class="body">${R.map((h) => `<a class="hit" href="${esc(h.link)}"><div><span class="tag calc">${esc(h.type)}</span> <b>${esc(h.title)}</b></div><div class="small muted">${h.course ? esc(csh(h.course)) + " · " : ""}${esc(h.snippet)}</div></a>`).join("") || '<p class="muted">No matches.</p>'}</div></div>`;
+}
+
+// ── AI Tutor: grounded practice from your own summaries and sessions ─────
+views.tutor = async (code) => {
+  const cur = D.courses.filter((c) => c.enrolment === "confirmed");
+  code = code || cur[0].code;
+  const S = await api(`/api/sessions/${enc(code)}`);
+  const P = await Promise.all([...new Set(S.sessions.filter((s) => daysTo(s.date) <= 0).map((s) => s.date))].slice(-6).map((d) => api(`/api/prereads?day=${d}`)));
+  const sums = P.flatMap((p) => p.classes.filter((c) => c.code === code).flatMap((c) => c.readings.filter((r) => r.summary && r.summary.basis !== "general_knowledge").map((r) => ({ ...r.summary, session: c.session }))));
+  const cards = [], qs = [];
+  for (const s of sums) {
+    const sec = sections(s.body_md).list;
+    const kc = sec.find((x) => x.key.startsWith("key concepts"));
+    if (kc) for (const line of kc.body.split("\n")) { const m = line.match(/^\s*- \*\*(.+?):?\*\*:?\s*(.+)$/); if (m) cards.push({ q: m[1].replace(/:$/, ""), a: m[2], src: `${s.title} (S${s.session})` }); }
+    const ql = sec.find((x) => x.key.startsWith("questions likely"));
+    if (ql) for (const line of ql.body.split("\n")) { const m = line.match(/^\s*\d+\.\s*\*(.+?)\*\s*(.*)$/); if (m) qs.push({ q: m[1], a: m[2], src: `${s.title} (S${s.session})` }); }
+  }
+  return `<h1>AI Tutor</h1><p class="sub">Practice built only from your own course material: the reading summaries and session plans for ${esc(cnm(code))}. Nothing generic.</p>
+    <div class="row">${cur.map((c) => `<a class="btn sm ${c.code === code ? "primary" : "ghost"}" href="#/tutor/${enc(c.code)}">${esc(csh(c.code))}</a>`).join("")}</div><div class="spacer"></div>
+    <div class="grid g2">
+      <div class="panel"><header><h2>Concept flashcards</h2><p>${cards.length} from ${sums.length} summarised reading${sums.length === 1 ? "" : "s"}</p></header><div class="body">${cards.map((c) => `<details class="qc"><summary>${esc(c.q)}</summary><div>${md(c.a)}<div class="src">${esc(c.src)}</div></div></details>`).join("") || '<p class="muted small">No summarised readings for this course yet. They appear here as summaries are written.</p>'}</div></div>
+      <div class="panel"><header><h2>Discussion and exam questions</h2><p>answer in your head, then reveal</p></header><div class="body">${qs.map((c) => `<details class="qc"><summary>${esc(c.q)}</summary><div>${md(c.a)}<div class="src">${esc(c.src)}</div></div></details>`).join("") || '<p class="muted small">None yet.</p>'}</div></div>
+    </div>
+    <div class="panel"><header><h2>Sessions so far</h2><p>topics you can be examined on</p></header><div class="body"><ol>${S.sessions.filter((s) => s.session && daysTo(s.date) <= 0).map((s) => `<li value="${s.session}"><b>${esc(s.plan ? s.plan.title : "")}</b><div class="small muted">${esc((s.plan && s.plan.topics) || "")}</div></li>`).join("") || '<li class="muted">No sessions held yet.</li>'}</ol></div></div>
+    <div class="callout info">Open-ended chat ("explain this concept differently", "analyse this case with me") needs a live AI model connected to the app, which isn't set up yet. Until then, ask Claude Code directly: it reads the same AcademIQ data.</div>`;
+};
+
+// ── Data checks + central course names ──────────────────────────────────
+views.checks = async () => {
+  const C = await api("/api/checks");
+  const lvl = { problem: ["Needs fixing", "warn"], check: ["Please verify", "estimated"], info: ["FYI", "calc"] };
+  const rows = Object.values(CAT).sort((a, b) => (a.status === "verified") - (b.status === "verified") || String(b.term).localeCompare(String(a.term)) || a.code.localeCompare(b.code));
+  return `<h1>Data checks</h1><p class="sub">Anything AcademIQ isn't sure about: unmapped or unverified course names, estimated weights, conflicting sources, missing readings, duplicate tasks, stale syncs. Conflicts are flagged, never silently resolved.</p>
+    <div class="panel"><div class="body">${C.map((x) => `<div class="chk"><span class="tag ${lvl[x.level][1]}">${lvl[x.level][0]}</span> <b>${esc(x.area)}</b><div>${esc(x.message)}</div><div class="small muted">${esc(x.fix)}</div></div>`).join("") || '<p class="muted">No problems found.</p>'}</div></div>
+    <h2 class="sec">Course names</h2>
+    <p class="small muted">The single source for course names across AcademIQ. Correct a name here and it changes everywhere.</p>
+    <div class="panel"><div class="body scroll-x"><table><thead><tr><th>Code</th><th>Full name</th><th>Short label</th><th>Term</th><th>Status</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td class="code">${esc(r.code)}</td><td><input class="wide" data-cn="${esc(r.code)}" value="${esc(r.name)}" aria-label="Full name for ${esc(r.code)}" /><div class="small muted">${esc(r.source)}${r.note ? " · " + esc(r.note) : ""}</div></td>
+        <td><input data-cs="${esc(r.code)}" value="${esc(r.short_name || "")}" placeholder="(full name)" aria-label="Short label for ${esc(r.code)}" /></td><td class="small">${esc(r.term || "")}</td>
+        <td><span class="tag ${r.status === "verified" ? "ok" : r.status === "conflict" ? "warn" : "estimated"}">${esc(r.status.replace("_", " "))}</span></td>
+        <td><button class="btn sm" data-cnsave="${esc(r.code)}">Save</button></td></tr>`).join("")}
+    </tbody></table></div></div>`;
+};
+
+// ── Events for v2 views ──────────────────────────────────────────────────
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button, a"); if (!t) return;
+  const post = async (key, status) => { t.disabled = true; await api("/api/tasks/complete", { method: "POST", body: JSON.stringify({ key, status }) }); route(); };
+  if (t.dataset.tdone) return post(t.dataset.tdone, "done");
+  if (t.dataset.tskip) return post(t.dataset.tskip, "skipped");
+  if (t.dataset.tundo) return post(t.dataset.tundo, "undo");
+  if (t.dataset.bucket) { try { localStorage.setItem("aq-bucket", t.dataset.bucket); } catch {} return route(); }
+  if (t.dataset.mode) { try { localStorage.setItem("aq-mode", t.dataset.mode); } catch {} return route(); }
+  if (t.dataset.cnsave) {
+    const code = t.dataset.cnsave;
+    await api(`/api/catalog/${enc(code)}`, { method: "PUT", body: JSON.stringify({ name: $(`[data-cn="${CSS.escape(code)}"]`).value, shortName: $(`[data-cs="${CSS.escape(code)}"]`).value || null }) });
+    await load(); return route();
+  }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset.dayhours) { await api("/api/plan/day-hours", { method: "PUT", body: JSON.stringify({ day: t.dataset.dayhours, hours: t.value === "" ? null : Number(t.value) }) }); route(); }
+});
+document.addEventListener("submit", (e) => { if (e.target.id === "sform") { e.preventDefault(); runSearch($("#sq").value); } });

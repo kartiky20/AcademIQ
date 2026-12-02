@@ -323,6 +323,9 @@ def init() -> None:
             col = rest.split()[0]
             if col not in {r[1] for r in c.execute(f"pragma table_info({table})")}:
                 c.execute(m)
+        from academiq import catalog
+
+        catalog.seed(c)  # after migrations: it reads term_result.title
 
 
 def current_term(c: sqlite3.Connection) -> str:

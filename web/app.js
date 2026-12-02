@@ -9,10 +9,10 @@ const api = async (path, opts = {}) => {
 };
 
 const NAV = [
-  ["Today", [["#/", "Academic Command Center"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
-  ["Exam Prep", [["#/exam/MK-211", "IMC · closed book · 25 Nov"], ["#/exam/EC-235", "ECS · open book · 23 Nov"]]],
-  ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA Intelligence"], ["#/courses", "Course Analytics"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
-  ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"], ["#/mocks", "Mock Examination Centre", "soon"]]],
+  ["Today", [["#/", "Academic Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/priorities", "Study Priorities"], ["#/planner", "Daily Study Planner"]]],
+  ["Term VI", [["#/timetable", "Timetable & grading"], ["#/courses", "My Term VI courses"]]],
+  ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA Intelligence"], ["#/calculator", "Grading Calculator"], ["#/progress", "Academic Progress Tracker"]]],
+  ["Learn", [["#/library", "Course Material Library"], ["#/slides", "Slide Intelligence"], ["#/prep", "Examination Preparation"], ["#/tutor", "AI Tutor", "soon"]]],
   ["Data", [["#/sources", "Sources & audit"]]],
 ];
 
@@ -38,6 +38,15 @@ const fmtDate = (iso, opts = { weekday: "short", day: "numeric", month: "short" 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 const daysTo = (iso) => { const a = new Date(iso); const t = new Date(); return Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); };
 
+const enc = (code) => encodeURIComponent(code);
+const examWhen = (c) => {
+  if (!c.exam.at) return "No sit-down exam";
+  const kind = c.exam.kind || "Exam";
+  if (c.exam.tba) return `${kind} · week of ${fmtDate(c.exam.at, { day: "numeric", month: "short" })}–${fmtDate(c.exam.end, { day: "numeric", month: "short" })}, date TBA`;
+  return `${kind} · ${fmtDate(c.exam.at)}, ${fmtTime(c.exam.at)}`;
+};
+const halfTag = { pre: "Pre-mid", post: "Post-mid", full: "Full term" };
+
 function srcLink(s) {
   if (!s) return "";
   const label = `${s.kind === "email" ? "Email" : s.kind === "drive" ? "Drive" : "Entered"}: ${s.subject || s.id}${s.sent_at ? " · " + fmtDate(s.sent_at, { day: "numeric", month: "short" }) : ""}${s.sender ? " · " + s.sender : ""}`;
@@ -46,9 +55,10 @@ function srcLink(s) {
 
 function header() {
   $("#today").textContent = `Today · ${fmtDate(D.today, { weekday: "long", day: "numeric", month: "long" })}`;
-  $("#countdown").innerHTML = D.courses.filter((c) => c.exam.at).map((c) => {
+  $("#countdown").innerHTML = `<span class="chip"><b>${esc(D.term || "")}</b></span>` + D.courses.filter((c) => c.exam.at && daysTo(c.exam.end || c.exam.at) >= 0).map((c) => {
     const d = daysTo(c.exam.at);
-    return `<span class="chip"><span class="dot"></span><b>${esc(c.code)}</b> end-term ${d <= 0 ? "today" : `in ${d} day${d === 1 ? "" : "s"}`} · ${esc(fmtDate(c.exam.at))} ${esc(fmtTime(c.exam.at))}</span>`;
+    const when = c.exam.tba ? `week of ${fmtDate(c.exam.at, { day: "numeric", month: "short" })}` : `${fmtDate(c.exam.at)} ${fmtTime(c.exam.at)}`;
+    return `<span class="chip"><span class="dot"></span><b>${esc(c.code)}</b> ${esc((c.exam.kind || "exam").toLowerCase())} ${d <= 0 ? "this week" : `in ${d} day${d === 1 ? "" : "s"}`} · ${esc(when)}</span>`;
   }).join("");
 }
 
@@ -60,7 +70,7 @@ function stackBar(c) {
     [s.knownWeight - s.secured, "color-mix(in oklab, var(--bad) 35%, transparent)", "Lost"],
     [s.unknownWeight, "color-mix(in oklab, var(--warn) 55%, transparent)", "Assessed, mark unknown"],
     [s.pendingWeight - s.endTermWeight, "color-mix(in oklab, var(--muted) 35%, transparent)", "Still to come"],
-    [s.endTermWeight, "var(--accent)", "End-term"],
+    [s.endTermWeight, "var(--accent)", "Sit-down exam"],
   ];
   let x = 0;
   const bar = segs.map(([w, col]) => { const el = `<span style="left:${x}%;width:${Math.max(0, w)}%;background:${col}"></span>`; x += Math.max(0, w); return el; }).join("");
@@ -81,23 +91,24 @@ const views = {
     const tgt = D.settings.targetPct;
     return `
       <h1>Academic Command Center</h1>
-      <p class="sub">Where you stand, what each end-term needs, and what to study today. Every number traces to an email, a course outline or a mark you entered.</p>
-      ${D.dataGaps.length ? `<div class="callout">${D.dataGaps.length} assessed component${D.dataGaps.length > 1 ? "s have" : " has"} no mark in your email (IMC participation, class tests and group report). Projections show a range until you <a href="#/calculator">enter them</a>.</div><div class="spacer"></div>` : ""}
+      <p class="sub">${esc(D.term)}: where you stand in each course, what each exam needs, and what to study today. Every number traces to an email, a course outline or a mark you entered. <a href="#/timetable">Timetable &amp; grading →</a></p>
+      ${D.dataGaps.length ? `<div class="callout">${D.dataGaps.length} assessed component${D.dataGaps.length > 1 ? "s have" : " has"} no mark yet. Projections show a range until you <a href="#/calculator">enter them</a>.</div><div class="spacer"></div>` : ""}
       <section class="grid g4">
         ${D.courses.map((c) => `<div class="panel kpi"><div class="label">${esc(c.code)} secured</div><div class="value num">${pct(c.standing.secured)}</div><div class="hint">of ${pct(c.standing.knownWeight, 0)} graded so far</div></div>`).join("")}
         <div class="panel kpi"><div class="label">Priority today</div><div class="value">${esc(p ? p.code : "—")}</div><div class="hint">${p ? `score ${p.score.toFixed(3)} · see why` : ""}</div></div>
-        ${D.cgpa.status === "ok" ? `<div class="panel kpi"><div class="label">CGPA (out of 9)</div><div class="value num">${D.cgpa.current.toFixed(2)}</div><div class="hint">after Term V: ${D.cgpa.afterPending.min.toFixed(2)}–${D.cgpa.afterPending.max.toFixed(2)} · <a href="#/cgpa">details</a></div></div>` : `<div class="panel kpi"><div class="label">CGPA</div><div class="value">—</div><div class="hint">Needs your past grades · <a href="#/cgpa">add</a></div></div>`}
+        ${D.cgpa.status === "ok" ? `<div class="panel kpi"><div class="label">CGPA (out of 9)</div><div class="value num">${D.cgpa.current.toFixed(2)}</div><div class="hint">once Term V grades arrive: ${D.cgpa.afterPending.min.toFixed(2)}–${D.cgpa.afterPending.max.toFixed(2)} · <a href="#/cgpa">details</a></div></div>` : `<div class="panel kpi"><div class="label">CGPA</div><div class="value">—</div><div class="hint">Needs your past grades · <a href="#/cgpa">add</a></div></div>`}
       </section>
       <div class="spacer"></div>
       <section class="grid g2">
         ${D.courses.map((c) => `
-          <div class="panel"><header><div><h2><a href="#/courses/${esc(c.code)}">${esc(c.code)} · ${esc(c.name)}</a></h2><p>${esc(c.credits)} credits · ${c.exam.mode === "open_book" ? "Open book" : "Closed book"} · ${esc(fmtDate(c.exam.at))}, ${esc(fmtTime(c.exam.at))}</p></div></header>
+          <div class="panel"><header><div><h2><a href="#/courses/${enc(c.code)}">${esc(c.code)} · ${esc(c.name)}</a></h2><p>${esc(c.credits)} credits · ${esc(halfTag[c.half])} · ${esc(examWhen(c))}${c.enrolment !== "confirmed" ? ' · <span class="tag held_unknown">requested</span>' : ""}</p></div></header>
             <div class="body">${stackBar(c)}
               <div class="spacer"></div>
-              <table><thead><tr><th>To finish with</th><th class="r">End-term needed</th></tr></thead><tbody>
+              ${c.hasExam ? `<table><thead><tr><th>To finish with</th><th class="r">${esc(c.exam.kind || "Exam")} needed</th></tr></thead><tbody>
               ${c.required.filter((r) => r.target >= 60).map((r) => `<tr><td>${pct(r.target, 0)} of course marks${r.target === tgt ? ' <span class="tag calc">your target</span>' : ""}</td><td class="r">${reqText(r)}</td></tr>`).join("")}
               </tbody></table>
-              <p class="src">Ranges cover marks not yet known (${c.code === "EC-235" ? "your project, 30%" : "participation, class tests and group report, 60%"}). Add estimates in the <a href="#/calculator">calculator</a> for a single number. Percent → grade isn't projected: grading is relative and no boundaries were published.</p>
+              <p class="src">Ranges cover marks not yet known (${pct(100 - c.standing.knownWeight - c.standing.endTermWeight, 0)} of the course outside the exam). Add estimates in the <a href="#/calculator">calculator</a> for a single number. Percent → grade isn't projected: grading is relative and no boundaries were published.</p>`
+              : `<p class="small">No sit-down exam. Graded on ${c.components.map((k) => `${esc(k.name.toLowerCase())} ${pct(k.weight, 0)}`).join(", ")}.</p>`}
             </div></div>`).join("")}
       </section>
       <div class="spacer"></div>
@@ -142,17 +153,17 @@ const views = {
           <td class="r"><input type="number" step="5" min="0" max="100" data-f="estimatePct" data-id="${it.id}" value="${it.estimatePct ?? ""}" ${it.status === "known" ? "disabled" : ""} /></td>
           <td><button data-save="${it.id}">Save</button></td></tr>`).join("")).join("")}
         </tbody></table>
-        <div class="spacer"></div>
-        <table><thead><tr><th>If end-term =</th>${c.scenarios.map((s) => `<th class="r">${pct(s.endTerm, 0)}</th>`).join("")}</tr></thead><tbody>
+        ${c.hasExam ? `<div class="spacer"></div>
+        <table><thead><tr><th>If ${esc((c.exam.kind || "exam").toLowerCase())} =</th>${c.scenarios.map((s) => `<th class="r">${pct(s.endTerm, 0)}</th>`).join("")}</tr></thead><tbody>
           <tr><td>Course total</td>${c.scenarios.map((s) => `<td class="r num">${s.expected !== null ? pct(s.expected) : `${pct(s.low, 0)}–${pct(s.high, 0)}`}</td>`).join("")}</tr>
-        </tbody></table></div></div><div class="spacer"></div>`).join("")}`,
+        </tbody></table>` : ""}</div></div><div class="spacer"></div>`).join("")}`,
 
   progress: () => `
     <h1>Academic Progress Tracker</h1>
-    <p class="sub">Rate how prepared you are for each end-term (0–100%). Mock scores will set this automatically once the mock centre is live.</p>
-    <div class="grid g2">${D.courses.map((c) => `
+    <p class="sub">Rate how prepared you are for each exam (0–100%). Courses without a sit-down exam aren't listed.</p>
+    <div class="grid g2">${D.courses.filter((c) => c.hasExam).map((c) => `
       <div class="panel"><header><h2>${esc(c.code)} · ${esc(c.name)}</h2></header><div class="body">
-        <label class="small">Preparation <b class="num" id="pv-${esc(c.code)}">${Math.round(c.prep.level * 100)}%</b></label>
+        <label class="small">Preparation <b class="num" id="pv-${esc(c.code.replace(/\W/g, "_"))}">${Math.round(c.prep.level * 100)}%</b></label>
         <input type="range" min="0" max="100" step="5" value="${Math.round(c.prep.level * 100)}" data-prep="${esc(c.code)}" style="width:100%" />
         <label class="small">Difficulty for you</label>
         <select data-diff="${esc(c.code)}">${[["0.8", "Easier than average"], ["1", "Average"], ["1.2", "Harder"], ["1.3", "Much harder"]].map(([v, l]) => `<option value="${v}" ${Number(v) === c.prep.difficulty ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -169,7 +180,9 @@ const views = {
   },
 };
 views.library = async () => {
-  const mats = await api("/api/materials");
+  const cur = new Set(D.courses.map((c) => c.code));
+  const mats = (await api("/api/materials")).filter((m) => cur.has(m.course_code));
+  if (!mats.length) return `<h1>Course Material Library</h1><p class="sub">Every file AcademIQ has read for ${esc(D.term)}, with its source and what happened to it.</p><div class="panel empty">No ${esc(D.term)} slides or readings ingested yet. Share them as they arrive (email or Drive) and I'll add them here with page references.</div>`;
   const by = {};
   for (const m of mats) (by[m.course_code] ||= []).push(m);
   return `<h1>Course Material Library</h1><p class="sub">Every file AcademIQ has read, with its source email and what happened to it. Nothing is skipped silently: unreadable files and image-only slides are flagged.</p>` +
@@ -177,11 +190,12 @@ views.library = async () => {
       <thead><tr><th>Session</th><th>File</th><th>Status</th><th class="r">Slides</th><th>Source</th></tr></thead><tbody>
       ${list.map((m) => `<tr><td class="num">${esc(m.session || "")}</td><td>${esc(m.title)}${m.status_note ? `<div class="small muted">${esc(m.status_note)}</div>` : ""}</td><td><span class="tag ${m.status === "extracted" ? "known" : "conflict"}">${esc(m.status)}</span></td><td class="r num">${m.pages ?? "—"}</td><td class="src">${m.source_url ? `<a href="${esc(m.source_url)}" target="_blank" rel="noopener noreferrer">${esc(m.source_subject || "")}</a>` : esc(m.source_subject || "")}<br />${esc(m.source_sender || "")}</td></tr>`).join("")}
       </tbody></table></div></div>`).join('<div class="spacer"></div>') +
-    `<div class="spacer"></div><div class="callout">Not yet ingested: IMC slide decks (emailed by Prof. Ghosh + Drive folder), ECS readings and case PDFs, ECS ESG Analytics I/II slides (not found in email).</div>`;
+    "";
 };
 const docView = (kind, heading, sub) => async (id) => {
   const list = await api("/api/derived");
-  const docs = list.filter((d) => kind.includes(d.kind));
+  const codes = new Set(D.courses.map((c) => c.code));
+  const docs = list.filter((d) => kind.includes(d.kind) && codes.has(d.course_code));
   if (!docs.length) return `<h1>${esc(heading)}</h1><p class="sub">${esc(sub)}</p><div class="panel empty">Nothing generated yet.</div>`;
   const cur = await api(`/api/derived/${id || docs[0].id}`);
   return `<h1>${esc(heading)}</h1><p class="sub">${esc(sub)}</p>
@@ -191,9 +205,118 @@ const docView = (kind, heading, sub) => async (id) => {
 };
 views.prep = docView(["exam_kit", "questions"], "Examination Preparation", "Exam format, answer strategy, framework map and practice questions for each course.");
 views.slides = docView(["exam_kit", "notes", "case_brief"], "Slide Intelligence", "Session-by-session notes built from your slides, with slide references.");
-for (const k of ["tutor", "mocks"]) {
-  views[k] = () => `<h1>${esc(NAV[2][1].find(([h]) => h === "#/" + k)[1])}</h1><p class="sub">Next phase: built from your actual slides (IMC Drive folder + slide decks emailed by faculty; ECS session decks from the TA), with page references.</p><div class="panel empty">Not built yet: nothing here is generated until the materials are ingested.</div>`;
+views.timetable = async () => {
+  const T = await api("/api/timetable");
+  const color = {}; T.courses.forEach((c, i) => (color[c.code] = `var(--c-${(i % 6) + 1})`));
+  let mode = "all"; try { mode = localStorage.getItem("aq-tt") || "all"; } catch {}
+  const visits = (s) => {
+    if (!s || !s.dates) return "";
+    const ds = s.dates.split(",");
+    return `<span class="half" title="${esc(ds.map((d) => fmtDate(d, { weekday: "short", day: "numeric", month: "short" })).join(" · "))}">Visit weeks only · ${esc(ds.map((d) => fmtDate(d, { day: "numeric", month: "short" })).join(", "))}</span>`;
+  };
+  const cell = (day, slot) => {
+    const c = T.courses.find((x) => x.slots.some((s) => s.day === day && s.start === slot));
+    if (!c) return `<td><span class="tt-free">·</span></td>`;
+    return `<td><a href="#/courses/${enc(c.code)}" class="tt-blk${c.enrolment !== "confirmed" ? " req" : ""}" data-half="${esc(c.half)}" style="--c:${color[c.code]};display:block;color:inherit;text-decoration:none">
+      <b>${esc(c.name.length > 34 ? c.name.split(/[:(]/)[0].trim() : c.name)}</b><span class="muted">${esc(c.code)} · ${esc(c.slots.find((s) => s.day === day).room || c.room || "")}</span>
+      ${c.half !== "full" ? `<span class="half">${esc(halfTag[c.half])} only</span>` : ""}${visits(c.slots.find((s) => s.day === day))}</a></td>`;
+  };
+  const slots = T.slots.filter((sl) => T.courses.some((c) => c.slots.some((s) => s.start === sl)));
+  const exams = T.courses.filter((c) => c.hasExam);
+  const fmtRange = (e) => e.end ? `${fmtDate(e.start, { day: "numeric", month: "short" })} – ${fmtDate(e.end, { day: "numeric", month: "short" })}` : fmtDate(e.start, { weekday: "short", day: "numeric", month: "short" });
+  return `<h1>Timetable &amp; grading</h1>
+    <p class="sub">${esc(T.term)} · 30 Nov 2026 – 26 Feb 2027 · ${T.courses.length} courses · <b>${T.credits.confirmed + T.credits.requested}</b> credits (${T.credits.confirmed} confirmed${T.credits.requested ? ` + ${T.credits.requested} requested` : ""}).
+      Sit-down exams: ${exams.map((c) => `${esc(c.code)} ${esc((c.exam.kind || "").toLowerCase())}`).join(", ") || "none"}.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><a class="chip" href="${esc(T.pdf)}" target="_blank" rel="noopener">Pre-mid &amp; post-mid timetable (PDF, 2 pages)</a></div>
+    ${T.note ? `<div class="spacer"></div><div class="callout info"><b>Schedule update.</b> ${esc(T.note)}</div>` : ""}
+    <div class="spacer"></div>
+    <div class="panel"><header><div><h2>Weekly classes</h2><p>Click a class to open the course. "Visit weeks only" = a visiting-faculty course that meets only on the dates shown.</p></div>
+      <div class="tt-toggle" role="group" aria-label="Show weeks">${[["all", "Whole term"], ["pre", "Pre-mid · to 3 Jan"], ["post", "Post-mid · from 11 Jan"]].map(([k, l]) => `<button data-tt="${k}" class="${k === mode ? "on" : ""}" aria-pressed="${k === mode}">${l}</button>`).join("")}</div></header>
+      <div class="body scroll-x"><table class="tt"><thead><tr><th class="slot">Slot</th>${T.days.map((d) => `<th>${d}</th>`).join("")}</tr></thead>
+      <tbody>${slots.map((sl) => `<tr><td class="slot">${sl}</td>${T.days.map((d) => cell(d, sl)).join("")}</tr>`).join("")}</tbody></table>
+      <p class="src">${srcLink(T.source)}</p></div></div>
+    <div class="spacer"></div>
+    <h2 style="font-size:16px;margin-bottom:10px">Grading by course</h2>
+    <div class="grid g3">${T.courses.map((c) => {
+      const shades = [100, 70, 48, 30];
+      return `<div class="panel gcard" style="--c:${color[c.code]}"><div class="body">
+        <div class="small muted">${esc(c.code)} · ${c.credits} cr · ${esc(halfTag[c.half])}${c.enrolment !== "confirmed" ? ' · <span class="tag held_unknown">requested</span>' : ""}</div>
+        <h2 style="margin:2px 0"><a href="#/courses/${enc(c.code)}">${esc(c.name)}</a></h2>
+        <div class="small muted">${esc(c.faculty || "")}</div>
+        <div class="gbar" role="img" aria-label="Grading split">${c.components.map((k, i) => `<i title="${esc(k.name)} ${k.weight}%" style="width:${k.weight}%;background:${k.isExam ? "var(--bad)" : `color-mix(in oklab, ${color[c.code]} ${shades[i % 4]}%, var(--panel))`}"></i>`).join("")}</div>
+        <ul class="glist">${c.components.map((k) => `<li class="${k.isExam ? "x" : ""}"><span>${esc(k.name)}${k.status === "estimated" ? ' <span class="tag held_unknown">last year</span>' : ""}</span><span class="num">${k.weight}%</span></li>`).join("")}</ul>
+        <p class="small" style="margin:10px 0 0">${esc(examWhen(c))}</p>
+        <p class="src">${srcLink(c.outlineSource)}</p></div></div>`;
+    }).join("")}</div>
+    <div class="spacer"></div>
+    <div class="panel"><header><h2>Term calendar</h2></header><div class="body cal">
+      ${T.calendar.map((e) => `<div class="${e.kind === "exam" ? "cal-exam" : ""}"><b class="num">${esc(fmtRange(e))}</b><span>${esc(e.label)}</span></div>`).join("")}
+    </div></div>`;
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tt]"); if (!b) return;
+  const m = b.dataset.tt; try { localStorage.setItem("aq-tt", m); } catch {}
+  document.querySelectorAll("[data-tt]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+  document.querySelectorAll(".tt-blk").forEach((x) => x.classList.toggle("dim", (m === "pre" && x.dataset.half === "post") || (m === "post" && x.dataset.half === "pre")));
+});
+// ── Class prep & deadlines (daily Gmail/Courseweb sync) ──────────────────
+const KIND = { reading: "Reading", case: "Case", assignment: "Assignment", quiz: "Quiz", submission: "Submission", presentation: "Presentation", exam: "Exam", admin: "Admin", other: "To do" };
+const sessTag = (b) => b.session ? `S${b.session}${b.sessionConfirmed ? "" : '<span class="muted" title="Session number estimated from the timetable; mark a class as held to correct it">?</span>'}` : "extra slot";
+const relDay = (iso) => { const d = daysTo(iso); return d === 0 ? "Today" : d === 1 ? "Tomorrow" : fmtDate(iso); };
+function itemRow(it) {
+  const when = it.needBy ? `${relDay(it.needBy)}${it.needBy.length > 10 ? ", " + fmtTime(it.needBy) : ""}${it.sessionDateEstimated ? " (est.)" : ""}` : (it.due_text || "No date");
+  return `<tr class="${it.overdue ? "late" : ""}"><td class="nowrap">${esc(when)}${it.overdue ? ' <span class="tag warn">overdue</span>' : ""}</td><td><b>${esc(it.course_code || "All")}</b></td>
+    <td><span class="tag calc">${esc(KIND[it.kind] || it.kind)}</span> ${esc(it.title)}${it.session_no ? ` <span class="muted small">for S${it.session_no}</span>` : ""}
+    ${it.detail ? `<div class="small muted">${esc(it.detail)}</div>` : ""}${it.component ? `<div class="small">Counts toward: ${esc(it.component)}</div>` : ""}
+    <div class="src">${it.source_url ? `<a href="${esc(it.source_url)}" target="_blank" rel="noopener noreferrer">${esc(it.source_subject || "source")}</a>` : esc(it.source_subject || "")}</div></td>
+    <td class="r nowrap"><button class="btn sm" data-prepdone="${it.id}">Done</button> <button class="btn sm ghost" data-prepdismiss="${it.id}" title="Not relevant">✕</button></td></tr>`;
 }
+function classCard(b, open) {
+  const reads = b.plan ? b.plan.readings : [];
+  return `<details class="panel cls" ${open ? "open" : ""}><summary><div class="cls-h"><div><span class="chip"><b>${esc(relDay(b.date))} ${esc(b.start)}</b></span> <b>${esc(b.code)}</b> ${sessTag(b)} · ${esc(b.plan ? b.plan.title : b.name)}</div>
+      <div class="small muted">${esc(b.room || "")}${b.cp.weight ? ` · CP ${b.cp.weight}%` : ""}${b.items.length ? ` · ${b.items.length} item${b.items.length > 1 ? "s" : ""} from email` : ""}${b.plan && b.plan.deliverable ? ` · <b>Due: ${esc(b.plan.deliverable)}</b>` : ""}</div></div></summary>
+    <div class="body">
+      ${b.plan ? `${b.plan.topics ? `<p class="small">${esc(b.plan.topics)}</p>` : ""}<p class="small muted">Format: ${esc(b.plan.activity || "—")}</p>` : `<p class="muted small">No session plan for this slot.</p>`}
+      ${reads.length ? `<h3>Before class</h3><ul class="checks">${reads.map((r) => `<li class="${r.optional ? "muted" : ""}"><span class="tag calc">${esc(KIND[r.kind] || r.kind)}</span> ${esc(r.title)}${r.optional ? " <span class=\"small\">(optional)</span>" : ""}${r.itemId ? ` <span class="small">· <a href="${esc(r.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">sent by email</a></span>` : ""}</li>`).join("")}</ul>` : ""}
+      ${b.items.length ? `<h3>From email / Courseweb</h3><ul class="checks">${b.items.map((i) => `<li><span class="tag calc">${esc(KIND[i.kind] || i.kind)}</span> ${esc(i.title)}${i.detail ? `<div class="small muted">${esc(i.detail)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+      ${b.brief ? `<h3>Prep brief</h3><div class="doc small-doc">${md(b.brief.body_md)}</div><p class="src">AI-written by ${esc(b.brief.generated_by)}, ${esc(b.brief.created_at.slice(0, 10))}. Verify the facts against the reading.</p>` : ""}
+      <h3>Scoring here</h3>
+      <p class="small">${b.grading.map((g) => `${esc(g.name)} <b>${g.weight}%</b>${g.status !== "confirmed" ? ` <span class="tag estimated">${esc(g.status)}</span>` : ""}`).join(" · ")}</p>
+      ${b.cp.tactics.length ? `<ul class="small">${b.cp.tactics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+      ${b.session && !b.sessionConfirmed ? `<p class="small muted">Session number is estimated from the timetable. <button class="btn sm ghost" data-held="${esc(b.code)}|${b.session}|${b.date}|${b.start}">This class is S${b.session} ✓</button> <button class="btn sm ghost" data-cancel="${esc(b.code)}|${b.session}|${b.date}|${b.start}">Cancelled</button></p>` : ""}
+    </div></details>`;
+}
+views.agenda = async () => {
+  const A = await api("/api/agenda");
+  const ls = A.lastSync;
+  const syncLine = ls ? `Last sync ${fmtDate(ls.finished_at.replace(" ", "T") + "Z")} ${fmtTime(ls.finished_at.replace(" ", "T") + "Z")}: ${A.runs.filter((r, i, a) => a.findIndex((x) => x.channel === r.channel) === i).map((r) => `${r.channel} <span class="tag ${r.status === "ok" ? "ok" : "warn"}">${esc(r.status)}</span>`).join(" ")}` : "Not synced yet";
+  const today = A.classes.filter((b) => daysTo(b.at) === 0), later = A.classes.filter((b) => daysTo(b.at) > 0);
+  const open = A.deadlines;
+  return `<h1>Class prep &amp; deadlines</h1>
+    <p class="sub">Synced every morning from your IIMC mail${A.runs.some((r) => r.channel === "courseweb" && r.status === "ok") ? " and Courseweb" : ""}: what each class needs, what's due, and how each course is graded. ${syncLine}</p>
+    ${A.runs.some((r) => r.channel === "courseweb" && r.status !== "ok" && r.finished_at === (ls && ls.finished_at)) ? `<div class="callout">Courseweb was skipped in the last sync (${esc(A.runs.find((r) => r.channel === "courseweb").summary.split(". ")[0].replace(/^skipped:\s*/, ""))}). Log in to courseweb.iimcal.ac.in in Chrome and the next sync will read it.</div><div class="spacer"></div>` : ""}
+    <div class="grid g2">
+      <div>
+        <h2 class="sec">Today</h2>${today.length ? today.map((b) => classCard(b, true)).join("") : `<div class="panel empty">No more classes today.</div>`}
+        <h2 class="sec">Next 7 days</h2>${later.map((b, i) => classCard(b, i < 2)).join("") || `<div class="panel empty">Nothing scheduled.</div>`}
+      </div>
+      <div>
+        <div class="panel"><header><h2>Open items</h2><p>${open.length} open · from email, Courseweb and outlines</p></header><div class="body scroll-x">${open.length ? `<table class="items"><tbody>${open.map(itemRow).join("")}</tbody></table>` : `<p class="muted">Nothing pending.</p>`}</div></div>
+        <div class="spacer"></div>
+        <div class="panel"><header><h2>Class participation weight</h2><p>Where speaking up moves your grade most</p></header><div class="body"><table><tbody>
+          ${A.cp.map((x) => `<tr><td><a href="#/sessions/${enc(x.code)}">${esc(x.code)}</a><div class="small muted">${esc(x.name)}</div></td><td class="r num"><b>${x.weight ? x.weight + "%" : "—"}</b><div class="small muted">${esc(x.components || "no separate CP")}</div></td><td class="small">${x.next ? `next ${esc(relDay(x.next.date))} ${esc(x.next.start)}${x.next.session ? " · S" + x.next.session : ""}` : ""}</td></tr>`).join("")}
+        </tbody></table><p class="src">Weights from the course outlines. MK-218 is last year's outline (CP is bundled with quizzes and assignments at 30%).</p></div></div>
+      </div>
+    </div>`;
+};
+views.sessions = async (code) => {
+  code = code || D.courses[0].code;
+  const S = await api(`/api/sessions/${enc(code)}`);
+  return `<h1>${esc(code)} · all sessions</h1><p class="sub">Every session of the term with its readings and dates. Dates marked ? are estimated from the timetable.</p>
+    <div class="row">${D.courses.filter((c) => c.enrolment === "confirmed").map((c) => `<a class="chip ${c.code === code ? "on" : ""}" href="#/sessions/${enc(c.code)}">${esc(c.code)}</a>`).join("")}</div><div class="spacer"></div>
+    ${S.sessions.map((b) => classCard(b, false)).join("")}`;
+};
+views.tutor = () => `<h1>AI Tutor</h1><p class="sub">Next phase: built from your ${esc(D.term)} slides and readings, with page references.</p><div class="panel empty">Not built yet: nothing here is generated until the materials are ingested.</div>`;
 
 // Minimal, safe markdown: input is escaped first, then a small set of constructs is formatted.
 function md(src) {
@@ -243,8 +366,9 @@ function dayBlocks(d) {
 
 function courseDetail(c) {
   return `<div class="panel"><header><div><h2>${esc(c.code)} · ${esc(c.name)}</h2><p>${esc(c.faculty || "")}</p></div><p>${esc(c.credits)} credits</p></header><div class="body">
-    <div class="grid g4">
-      <div><div class="small muted">End-term</div><b>${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}–${esc(fmtTime(c.exam.end))}</b><div class="small">${c.exam.mode === "open_book" ? "Open book" : "Closed book"} · ${esc(c.exam.venue || "")}</div>${c.exam.notes ? `<div class="small muted">${esc(c.exam.notes)}</div>` : ""}<div class="src">${srcLink(c.exam.source)}</div></div>
+    <div class="grid g3">
+      <div><div class="small muted">${esc(c.exam.kind || "Exam")}</div><b>${c.exam.at ? (c.exam.tba ? esc(`Week of ${fmtDate(c.exam.at, { day: "numeric", month: "long" })} – ${fmtDate(c.exam.end, { day: "numeric", month: "long" })}`) : `${esc(fmtDate(c.exam.at, { weekday: "long", day: "numeric", month: "long" }))}, ${esc(fmtTime(c.exam.at))}–${esc(fmtTime(c.exam.end))}`) : "No sit-down exam"}</b>${c.exam.at ? `<div class="small">${c.exam.mode === "open_book" ? "Open book" : c.exam.mode === "closed_book" ? "Closed book" : "Mode not announced"}${c.exam.venue ? " · " + esc(c.exam.venue) : ""}</div>` : ""}${c.exam.notes ? `<div class="small muted">${esc(c.exam.notes)}</div>` : ""}<div class="src">${srcLink(c.exam.source)}</div></div>
+      <div><div class="small muted">Classes</div><b>${c.slots && c.slots.length ? esc(c.slots.map((x) => `${x.day} ${x.start}`).join(" · ")) + (c.slots.some((x) => x.dates) ? `<div class="small muted">Visit weeks only: ${esc([...new Set(c.slots.flatMap((x) => (x.dates || "").split(",").filter(Boolean)))].sort().map((d) => fmtDate(d, { day: "numeric", month: "short" })).join(", "))}</div>` : "") : "—"}</b><div class="small">${esc(halfTag[c.half] || "")}${c.room ? " · " + esc(c.room) : ""}${c.enrolment !== "confirmed" ? ' · <span class="tag held_unknown">requested</span>' : ""}</div></div>
       <div><div class="small muted">Credits</div><b>${esc(c.credits)}</b><div class="src">${srcLink(c.creditsSource)}</div></div>
       <div><div class="small muted">Evaluation scheme</div><div class="src">${srcLink(c.outlineSource)}</div></div>
     </div>
@@ -269,6 +393,7 @@ async function route() {
     header();
     const v = views[name] || views[""];
     $("#view").innerHTML = await v(arg && decodeURIComponent(arg));
+    const on = document.querySelector("[data-tt].on"); if (on && on.dataset.tt !== "all") on.click();
     $("#view").focus({ preventScroll: true });
   } catch (e) {
     $("#view").innerHTML = `<div class="callout">Couldn't load: ${esc(e.message)}</div>`;
@@ -282,14 +407,23 @@ document.addEventListener("click", async (e) => {
     for (const inp of document.querySelectorAll(`input[data-id="${id}"]`)) if (inp.value !== "") body[inp.dataset.f] = Number(inp.value);
     try { await api(`/api/items/${id}`, { method: "PUT", body: JSON.stringify(body) }); await load(); route(); } catch (err) { alert(err.message); }
   }
+  if (t.dataset.prepdone || t.dataset.prepdismiss) {
+    await api(`/api/prep-items/${t.dataset.prepdone || t.dataset.prepdismiss}`, { method: "PUT", body: JSON.stringify({ status: t.dataset.prepdone ? "done" : "dismissed" }) });
+    route();
+  }
+  if (t.dataset.held || t.dataset.cancel) {
+    const [course, session, date, start] = (t.dataset.held || t.dataset.cancel).split("|");
+    await api("/api/session-dates", { method: "PUT", body: JSON.stringify({ course, session: Number(session), date, start, status: t.dataset.held ? "held" : "cancelled" }) });
+    route();
+  }
   if (t.id === "savehpd") { await api("/api/settings", { method: "PUT", body: JSON.stringify({ hoursPerDay: Number($("#hpd").value) }) }); await load(); route(); }
   if (t.dataset.saveprep) {
     const code = t.dataset.saveprep;
-    await api(`/api/prep/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify({ level: Number($(`[data-prep="${code}"]`).value) / 100, difficulty: Number($(`[data-diff="${code}"]`).value) }) });
+    await api(`/api/prep/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify({ level: Number($(`[data-prep="${CSS.escape(code)}"]`).value) / 100, difficulty: Number($(`[data-diff="${CSS.escape(code)}"]`).value) }) });
     await load(); route();
   }
 });
-document.addEventListener("input", (e) => { if (e.target.dataset.prep) $(`#pv-${e.target.dataset.prep}`).textContent = e.target.value + "%"; });
+document.addEventListener("input", (e) => { if (e.target.dataset.prep) $(`#pv-${e.target.dataset.prep.replace(/\W/g, "_")}`).textContent = e.target.value + "%"; });
 route();
 
 // ── Exam Prep hub (per course) ───────────────────────────────────────────────
@@ -595,7 +729,7 @@ views.maximize = async () => {
       <details class="small"><summary>Every component used</summary><p>${m.profile.map((p) => `<b>${esc(p.label)}:</b> ${p.items.map(esc).join(" · ")}`).join("<br>")}</p></details>
     </div></div>
     <div class="panel"><header><h2>3 · What that means</h2></header><div class="body"><ol>
-      <li><b>Exams are your weakest format</b> (median bottom quarter) and carry 40–50% of ECS and IMC this week. The biggest CGPA lever right now is exam technique: timed mocks, answer every question, framework first, numerical first in IMC.</li>
+      <li><b>Exams are your weakest format</b> (median bottom quarter). In Term VI they carry 60% of Talent Management and 40% of Indian Business History (both 4–8 Jan) and 35% of Real Estate (22–26 Feb). Start timed practice for those early; the other three courses have no sit-down exam.</li>
       <li><b>Class tests are your strongest.</b> Short, focused recall works for you, so drill flashcards and numericals in short bursts rather than long reading sessions.</li>
       <li><b>Individual assignments swing from top 10% to bottom 15%.</b> When you invest, you score near the top. Never submit a minimum-effort version: start early and write to the rubric headings.</li>
       <li><b>Participation is consistently low</b> (one 0/20). It's 5–20% of most courses and the cheapest marks there are: one prepared point per class, early in the term.</li>
@@ -605,7 +739,7 @@ views.maximize = async () => {
   <div class="panel"><header><div><h2>4 · Term VI is the biggest lever left</h2><p>final CGPA by Term VI credits × Term VI GPA, starting from the expected position after this term</p></div></header><div class="body scroll-x">
     <table><thead><tr><th>Term VI credits</th>${gpas.map((g) => `<th class="r">GPA ${g} (${({ 4: "B−", 5: "B", 6: "B+", 7: "A−" })[g]})</th>`).join("")}</tr></thead><tbody>
     ${vi.map((r) => `<tr><td class="num">${r.credits}${r.credits === m.creditsShort || (m.creditsShort && r.credits === Math.max(9, m.creditsShort)) ? ' <span class="tag warn">minimum</span>' : ""}</td>${gpas.map((g) => `<td class="r num">${r.byGpa[g].toFixed(2)}</td>`).join("")}</tr>`).join("")}</tbody></table>
-    <p class="src">Moving Term VI from a B to a B+ average adds about 0.15 to your final CGPA, roughly four times what any single end-term grade step does now. Term VI rules: min 9, max 18 credits; check the Year-2 total on the CGPA page${m.creditsShort ? ` (currently ${m.creditsShort} short of 42)` : ""}. When your Term VI courses are confirmed, tell me and I'll set up the same evaluation tracking and prep for each from day one.</p>
+    <p class="src">Moving Term VI from a B to a B+ average adds about 0.15 to your final CGPA, roughly four times what any single end-term grade step does now. Term VI rules: min 9, max 18 credits; check the Year-2 total on the CGPA page${m.creditsShort ? ` (currently ${m.creditsShort} short of 42)` : ""}. Your Term VI courses and their evaluation are now tracked on the <a href="#/timetable">Timetable &amp; grading</a> page.</p>
   </div></div>`;
 };
 

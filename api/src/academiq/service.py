@@ -70,7 +70,8 @@ def course_view(c: sqlite3.Connection, code: str) -> dict:
     st = standing(comps)
     prep = c.execute("select prep_level, difficulty from prep where course_code = ?", (code,)).fetchone()
     target = D(c.execute("select value from setting where key = 'target_pct'").fetchone()[0])
-    req = required_end_term(comps, target)
+    has_exam = any(x.is_end_term for x in comps)
+    req = required_end_term(comps, target) if has_exam else None
     gaps = []
     for comp in raw:
         for it in comp["items"]:
@@ -81,7 +82,15 @@ def course_view(c: sqlite3.Connection, code: str) -> dict:
         "name": co["name"],
         "credits": co["credits"],
         "faculty": co["faculty"],
+        "term": co["term"],
+        "half": co["half"] or "full",
+        "room": co["room"],
+        "enrolment": co["enrolment"],
+        "slots": [dict(r) for r in c.execute("select day, start, room, dates from class_slot where course_code = ? order by start", (code,))],
+        "hasExam": has_exam,
         "exam": {
+            "kind": co["exam_kind"] or ("End-term" if has_exam else None),
+            "tba": bool(co["exam_tba"]),
             "at": co["exam_at"],
             "end": co["exam_end"],
             "mode": co["exam_mode"],
@@ -128,9 +137,9 @@ def course_view(c: sqlite3.Connection, code: str) -> dict:
         },
         "scenarios": [
             {"endTerm": _num(x), **_range(final_with_end_term(comps, x))} for x in SCENARIOS
-        ],
-        "required": [_req(required_end_term(comps, t)) for t in TARGETS],
-        "requiredForTarget": _req(req),
+        ] if has_exam else [],
+        "required": [_req(required_end_term(comps, t)) for t in TARGETS] if has_exam else [],
+        "requiredForTarget": _req(req) if req else None,
         "conflicts": [dict(r) for r in c.execute("select topic, used_source, other_source, resolution from conflict where course_code = ?", (code,))],
         "prep": {"level": prep["prep_level"], "difficulty": prep["difficulty"]},
         "gaps": gaps,
@@ -156,8 +165,12 @@ def _req(r) -> dict:
 
 
 def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
+    from academiq.db import current_term
+
     today = today or today_ist()
-    codes = [r["code"] for r in c.execute("select code from course order by exam_at")]
+    term = current_term(c)
+    codes = [r["code"] for r in c.execute(
+        "select code from course where term = ? order by exam_at is null, exam_at, code", (term,))]
     courses = [course_view(c, code) for code in codes]
     inputs = [
         CourseInput(
@@ -166,11 +179,12 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
             v["credits"] or 0,
             v["standing"]["endTermWeight"] / 100,
             datetime.fromisoformat(v["exam"]["at"]) if v["exam"]["at"] else None,
-            v["exam"]["mode"] == "closed_book",
+            None if v["exam"]["mode"] is None else v["exam"]["mode"] == "closed_book",
             v["prep"]["level"],
             v["prep"]["difficulty"],
         )
         for v in courses
+        if v["hasExam"]  # priorities and the study plan cover sit-down exams; other courses are tracked on their pages
     ]
     hours = float(c.execute("select value from setting where key = 'hours_per_day'").fetchone()[0])
     pr = priorities(inputs, today)
@@ -184,6 +198,7 @@ def dashboard(c: sqlite3.Connection, today: date | None = None) -> dict:
     target = float(c.execute("select value from setting where key = 'target_pct'").fetchone()[0])
     return {
         "today": today.isoformat(),
+        "term": term,
         "settings": {"hoursPerDay": hours, "targetPct": target},
         "courses": courses,
         "priorities": [p.__dict__ for p in pr],
@@ -209,7 +224,11 @@ def cgpa_view(c: sqlite3.Connection) -> dict:
     scale = {r["letter"]: float(r["points"]) for r in c.execute("select letter, points from grade_band order by points desc")}
     rec = json.loads((c.execute("select value from setting where key='records'").fetchone() or ["{}"])[0])
     graded_codes = {r["course_code"] for r in rows}
-    pending = [dict(r) for r in c.execute("select code, name, credits from course order by exam_at") if r["code"] not in graded_codes]
+    from academiq.db import current_term
+
+    cur = current_term(c)
+    pending = [dict(r) for r in c.execute("select code, name, credits from course where term <> ? order by exam_at", (cur,))
+               if r["code"] not in graded_codes]
     pending += [p for p in (rec.get("pendingExtra") or []) if p["code"] not in graded_codes]
     expected = rec.get("expected") or {}
 
@@ -350,4 +369,34 @@ def maximize_view(c: sqlite3.Connection, now: datetime | None = None) -> dict:
         "status": "ok", "step": step, "current": g["current"], "expected": g["expected"], "termVi": vi, "creditsShort": need,
         "items": ranked, "profile": prof,
         "source": "Courseweb grade reports (19 Nov 2026), course outlines, faculty/TA emails",
+    }
+
+
+# ── Timetable (current term) ────────────────────────────────────────────────
+def timetable_view(c: sqlite3.Connection) -> dict:
+    import json
+
+    from academiq.db import current_term
+
+    term = current_term(c)
+    courses = [course_view(c, r["code"]) for r in c.execute("select code from course where term = ? order by code", (term,))]
+    cal = json.loads((c.execute("select value from setting where key = 'term_calendar'").fetchone() or ["[]"])[0])
+    src = c.execute("select id, kind, url, sender, subject, sent_at from source where id = 'gmail:1a21bbb61ef13d02'").fetchone()
+    note = c.execute("select value from setting where key = 'schedule_note'").fetchone()
+    return {
+        "term": term,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "slots": ["08:30", "10:15", "12:00", "14:30", "16:15", "18:00"],
+        "courses": [
+            {k: v[k] for k in ("code", "name", "credits", "faculty", "half", "room", "enrolment", "slots", "hasExam", "exam")}
+            | {"components": [{"name": x["name"], "weight": x["weight"], "isExam": x["isEndTerm"], "status": x["status"]} for x in v["components"]],
+               "outlineSource": v["outlineSource"]}
+            for v in courses
+        ],
+        "credits": {"confirmed": sum(v["credits"] for v in courses if v["enrolment"] == "confirmed"),
+                    "requested": sum(v["credits"] for v in courses if v["enrolment"] != "confirmed")},
+        "calendar": cal,
+        "source": dict(src) if src else None,
+        "note": note[0] if note else None,
+        "pdf": "/static/files/Term6_Timetable_PreMid_PostMid.pdf",
     }

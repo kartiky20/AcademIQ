@@ -24,7 +24,7 @@ class CourseInput:
     credits: float
     end_term_weight: float  # 0–1
     exam_at: datetime | None
-    closed_book: bool
+    closed_book: bool | None  # None = mode not announced
     prep_level: float = 0.3  # 0–1
     difficulty: float = 1.0
 
@@ -61,11 +61,12 @@ def priorities(courses: list[CourseInput], today: date) -> list[Priority]:
         score = 1.0
         for v in f.values():
             score *= v
-        why = [f"{c.end_term_weight * 100:.0f}% of the course still rides on the end-term"]
+        why = [f"{c.end_term_weight * 100:.0f}% of the course still rides on the exam"]
         if days is not None:
             why.append(f"exam in {days} day{'s' if days != 1 else ''}")
         why.append(f"preparation {c.prep_level * 100:.0f}%")
-        why.append("closed book: recall must be built" if c.closed_book else "open book: organised notes decide speed")
+        if c.closed_book is not None:
+            why.append("closed book: recall must be built" if c.closed_book else "open book: organised notes decide speed")
         out.append(Priority(c.code, round(score, 5), {k: round(v, 4) for k, v in f.items()}, days, "; ".join(why)))
     return sorted(out, key=lambda p: -p.score)
 

@@ -205,16 +205,113 @@ def tx() -> Iterator[sqlite3.Connection]:
 MIGRATIONS = (
     "alter table term_result add column title text",
     "alter table term_result add column grade text",
+    "alter table course add column exam_kind text",  # 'End-term' | 'Mid-term' | null (no sit-down exam)
+    "alter table course add column exam_tba integer not null default 0",  # 1 = only the exam week is known
+    "alter table course add column half text",  # 'full' | 'pre' | 'post'
+    "alter table course add column enrolment text not null default 'confirmed'",  # 'confirmed' | 'requested'
+    "alter table course add column room text",
+    "alter table class_slot add column dates text",  # comma-separated ISO dates; null = every week of the course's half
 )
+
+CLASS_SLOT = """
+create table if not exists class_slot (
+  course_code text not null references course(code) on delete cascade,
+  day         text not null check (day in ('Mon','Tue','Wed','Thu','Fri','Sat','Sun')),
+  start       text not null,                  -- HH:MM, IST
+  room        text,
+  source_id   text references source(id),
+  primary key (course_code, day, start)
+);
+"""
+
+
+PREP = """
+-- Session plan from course outlines (what each numbered session covers and what to read for it).
+create table if not exists session_plan (
+  course_code text not null references course(code) on delete cascade,
+  session_no  integer not null,
+  title       text not null,
+  topics      text,
+  readings    text not null default '[]',     -- JSON list of {title, kind: reading|case|listening|exercise|video, note}
+  activity    text,                           -- in-class format: case discussion, simulation, game, live exercise, presentation
+  deliverable text,
+  source_id   text references source(id),
+  primary key (course_code, session_no)
+);
+
+-- Known date of a numbered session (from an email, Courseweb, or you). Anchors the estimated session calendar.
+create table if not exists session_date (
+  course_code text not null references course(code) on delete cascade,
+  session_no  integer not null,
+  date        text not null,                  -- ISO date
+  start       text,                           -- HH:MM; null = the course's usual slot that day
+  status      text not null default 'scheduled' check (status in ('scheduled','held','cancelled','rescheduled')),
+  note        text,
+  source_id   text references source(id),
+  primary key (course_code, session_no)
+);
+
+-- Things to do before a class or a deadline: case/readings, assignments, quizzes, submissions, presentations.
+create table if not exists prep_item (
+  id          integer primary key,
+  ext_key     text not null unique,           -- stable key from the sync (e.g. gmail:<msg>#1) so reruns update, not duplicate
+  course_code text,                           -- null = programme-wide
+  kind        text not null check (kind in ('reading','case','assignment','quiz','submission','presentation','exam','admin','other')),
+  title       text not null,
+  detail      text,
+  session_no  integer,                        -- due before this session (when the email says so)
+  due_at      text,                           -- ISO local datetime (IST) when an explicit deadline exists
+  due_text    text,                           -- deadline as written
+  component   text,                           -- which graded component it feeds (e.g. 'Assignments 40%')
+  status      text not null default 'open' check (status in ('open','done','dismissed')),
+  source_id   text references source(id),
+  first_seen  text not null default (datetime('now')),
+  updated_at  text not null default (datetime('now'))
+);
+
+-- Claude-written prep brief for one session: what to read, the questions likely to come up, CP talking points.
+create table if not exists session_brief (
+  course_code text not null references course(code) on delete cascade,
+  session_no  integer not null,
+  body_md     text not null,
+  generated_by text not null,
+  created_at  text not null default (datetime('now')),
+  primary key (course_code, session_no)
+);
+
+create table if not exists sync_run (
+  id          integer primary key,
+  started_at  text not null,
+  finished_at text not null default (datetime('now')),
+  channel     text not null,                  -- gmail | courseweb | outline | manual
+  status      text not null check (status in ('ok','partial','skipped','failed')),
+  summary     text,
+  new_items   integer not null default 0,
+  updated_items integer not null default 0
+);
+
+create table if not exists reminder_log (
+  key     text primary key,                   -- e.g. class:PP-281:2026-12-02T14:30
+  sent_at text not null default (datetime('now'))
+);
+"""
 
 
 def init() -> None:
     with tx() as c:
         c.executescript(SCHEMA)
-        cols = {r[1] for r in c.execute("pragma table_info(term_result)")}
+        c.executescript(CLASS_SLOT)
+        c.executescript(PREP)
         for m in MIGRATIONS:
-            if m.split(" add column ")[1].split()[0] not in cols:
+            table, rest = m.removeprefix("alter table ").split(" add column ")
+            col = rest.split()[0]
+            if col not in {r[1] for r in c.execute(f"pragma table_info({table})")}:
                 c.execute(m)
+
+
+def current_term(c: sqlite3.Connection) -> str:
+    r = c.execute("select value from setting where key = 'current_term'").fetchone()
+    return r[0] if r else "Term V 2026-27"
 
 
 def audit(c: sqlite3.Connection, actor: str, action: str, detail: str = "") -> None:

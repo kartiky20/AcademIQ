@@ -29,7 +29,7 @@ def get_dashboard() -> dict:
         return dashboard(c)
 
 
-@app.get("/api/courses/{code}")
+@app.get("/api/courses/{code:path}")
 def get_course(code: str) -> dict:
     with db.tx() as c:
         if not c.execute("select 1 from course where code = ?", (code,)).fetchone():
@@ -75,24 +75,6 @@ def update_item(item_id: int, body: ItemUpdate) -> dict:
             "'Marks typed into AcademIQ') on conflict do nothing"
         )
         db.audit(c, "student", "item.update", f"item {item_id}: obtained={obtained} outOf={out_of} est={estimate}")
-        return {"ok": True}
-
-
-class PrepUpdate(BaseModel):
-    level: float = Field(ge=0, le=1)
-    difficulty: float = Field(default=1.0, ge=0.5, le=1.5)
-
-
-@app.put("/api/prep/{code}")
-def update_prep(code: str, body: PrepUpdate) -> dict:
-    with db.tx() as c:
-        n = c.execute(
-            "update prep set prep_level = ?, difficulty = ?, updated_at = datetime('now') where course_code = ?",
-            (body.level, body.difficulty, code),
-        ).rowcount
-        if not n:
-            raise HTTPException(404, "unknown course")
-        db.audit(c, "student", "prep.update", f"{code}: {body.level} / {body.difficulty}")
         return {"ok": True}
 
 
@@ -193,6 +175,24 @@ def put_topic(code: str, topic_id: str, body: TopicConf) -> dict:
         return {"ok": True, "prepLevel": sync_prep_level(c, code)}
 
 
+class PrepUpdate(BaseModel):
+    level: float = Field(ge=0, le=1)
+    difficulty: float = Field(default=1.0, ge=0.5, le=1.5)
+
+
+@app.put("/api/prep/{code:path}")
+def update_prep(code: str, body: PrepUpdate) -> dict:
+    with db.tx() as c:
+        n = c.execute(
+            "update prep set prep_level = ?, difficulty = ?, updated_at = datetime('now') where course_code = ?",
+            (body.level, body.difficulty, code),
+        ).rowcount
+        if not n:
+            raise HTTPException(404, "unknown course")
+        db.audit(c, "student", "prep.update", f"{code}: {body.level} / {body.difficulty}")
+        return {"ok": True}
+
+
 class Attempt(BaseModel):
     kind: str = Field(pattern="^(mock|numerical)$")
     startedAt: str
@@ -224,6 +224,67 @@ def list_attempts(code: str) -> list[dict]:
 def maximize() -> dict:
     with db.tx() as c:
         return service.maximize_view(c)
+
+
+@app.get("/api/timetable")
+def timetable() -> dict:
+    with db.tx() as c:
+        return service.timetable_view(c)
+
+
+@app.get("/api/agenda")
+def agenda() -> dict:
+    from academiq.agenda import agenda_view
+
+    with db.tx() as c:
+        return agenda_view(c)
+
+
+@app.get("/api/sessions/{code:path}")
+def sessions(code: str) -> dict:
+    """Full session calendar of one course: numbered meetings with plan, readings and brief."""
+    from academiq.agenda import brief, meetings
+
+    with db.tx() as c:
+        if not c.execute("select 1 from course where code = ?", (code,)).fetchone():
+            raise HTTPException(404, "unknown course")
+        return {"code": code, "sessions": [brief(c, m) for m in meetings(c, code)]}
+
+
+class PrepStatus(BaseModel):
+    status: str = Field(pattern="^(open|done|dismissed)$")
+
+
+@app.put("/api/prep-items/{item_id}")
+def prep_item_status(item_id: int, body: PrepStatus) -> dict:
+    with db.tx() as c:
+        if not c.execute("update prep_item set status = ?, updated_at = datetime('now') where id = ?", (body.status, item_id)).rowcount:
+            raise HTTPException(404, "unknown item")
+        db.audit(c, "student", "prep_item.status", f"{item_id} -> {body.status}")
+        return {"ok": True}
+
+
+class SessionHeld(BaseModel):
+    course: str
+    session: int = Field(ge=1, le=40)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    status: str = Field(default="held", pattern="^(scheduled|held|cancelled|rescheduled)$")
+
+
+@app.put("/api/session-dates")
+def set_session_date(body: SessionHeld) -> dict:
+    """Correct the session count ('today was session 4', 'Friday's class is cancelled')."""
+    with db.tx() as c:
+        if not c.execute("select 1 from course where code = ?", (body.course,)).fetchone():
+            raise HTTPException(404, "unknown course")
+        c.execute("insert into source (id, kind, subject, note) values ('manual:student', 'manual', 'Entered by you', "
+                  "'Typed into AcademIQ') on conflict do nothing")
+        c.execute("insert into session_date (course_code, session_no, date, start, status, source_id) values (?,?,?,?,?, 'manual:student') "
+                  "on conflict(course_code, session_no) do update set date=excluded.date, start=excluded.start, status=excluded.status, "
+                  "source_id='manual:student'", (body.course, body.session, body.date, body.start, body.status))
+        db.audit(c, "student", "session_date.set", body.model_dump_json())
+        return {"ok": True}
 
 
 @app.get("/api/sources")

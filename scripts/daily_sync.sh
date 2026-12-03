@@ -32,6 +32,30 @@ run_claude() {
   return $rc
 }
 
+# After the Mac wakes, Wi-Fi can take minutes to reconnect: wait up to 15 min for the API to be reachable.
+wait_for_net() {
+  local i
+  for i in {1..30}; do
+    curl -s -o /dev/null --max-time 8 https://api.anthropic.com && return 0
+    echo "... network not up yet (try $i/30), waiting 30 s"; sleep 30
+  done
+  return 1
+}
+
+# one retry: a pass that wrote no bundle (network drop, API hiccup) runs once more after the network is back
+pass() {  # pass <bundle file> <secs> <prompt file> <args...>
+  local bundle=$1 secs=$2 prompt=$3; shift 3
+  local attempt
+  for attempt in 1 2; do
+    wait_for_net || { echo "!!! no network"; return 1; }
+    run_claude "$secs" "$(fill "$prompt")" "$@"
+    echo "=== $(date) attempt $attempt exit $?"
+    [[ -f "$bundle" ]] && return 0
+    [[ $attempt == 1 ]] && { echo "... no bundle written, retrying in 60 s"; sleep 60; }
+  done
+  return 1
+}
+
 BASE=( "ToolSearch" "Read" "Edit(/$INBOX/**)" "Bash(uv run --directory $API python -m academiq.ingest.sync:*)" )
 GMAIL=( "mcp__claude_ai_Gmail__search_threads" "mcp__claude_ai_Gmail__get_thread" "mcp__claude_ai_Gmail__get_message"
         "mcp__claude_ai_Gmail__download_gmail_attachment"
@@ -44,16 +68,14 @@ CHROME=( "mcp__claude-in-chrome__tabs_context_mcp" "mcp__claude-in-chrome__tabs_
   cd "$ROOT"
   if [[ "${1:-}" != "--only-courseweb" ]]; then
     echo "=== $(date) pass 1: gmail"
-    run_claude 1200 "$(fill sync_prompt.md)" --no-chrome --allowedTools "${BASE[@]}" "${GMAIL[@]}"
-    echo "=== $(date) pass 1 exit $?"
-    [[ -f "$INBOX/sync-$DATE.json" ]] || fail gmail "failed: no bundle written (see data/logs/sync-$DATE.log)"
+    pass "$INBOX/sync-$DATE.json" 1200 sync_prompt.md --no-chrome --allowedTools "${BASE[@]}" "${GMAIL[@]}" \
+      || fail gmail "failed: no bundle written after 2 attempts (see data/logs/sync-$DATE.log)"
   fi
 
   if [[ "${1:-}" != "--no-courseweb" ]]; then
     echo "=== $(date) pass 2: courseweb"
-    run_claude 600 "$(fill courseweb_prompt.md)" --chrome --allowedTools "${BASE[@]}" "${CHROME[@]}"
-    echo "=== $(date) pass 2 exit $?"
-    [[ -f "$INBOX/courseweb-$DATE.json" ]] || fail courseweb "skipped: Chrome not reachable or run timed out"
+    pass "$INBOX/courseweb-$DATE.json" 600 courseweb_prompt.md --chrome --allowedTools "${BASE[@]}" "${CHROME[@]}" \
+      || fail courseweb "skipped: Chrome not reachable, logged out, or run timed out"
   fi
 
   uv run --directory "$API" python -m academiq.remind --digest

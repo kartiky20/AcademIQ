@@ -285,3 +285,33 @@ def prereads(c: sqlite3.Connection, day: date) -> dict:
 
     done = {k for k, v in done_keys(c).items() if v["status"] == "done"}
     return {"date": day.isoformat(), "classes": out, "doneKeys": sorted(k for k in done if k.startswith(("read:", "cp:")))}
+
+
+def outlines_view(c: sqlite3.Connection, now: datetime | None = None) -> dict:
+    """Every current course: its outline link, the next class (topic + what to read) and the full session schedule."""
+    from academiq import catalog
+
+    now = now or datetime.now(IST)
+    term = current_term(c)
+    folder = c.execute("select value from setting where key = 'outline_folder'").fetchone()
+    out = []
+    for r in c.execute("select code, faculty, outline_source, half from course where term = ? and enrolment = 'confirmed' order by code", (term,)):
+        src = c.execute("select id, url, subject, sent_at, note from source where id = ?", (r["outline_source"],)).fetchone()
+        plans = {p["session_no"]: p for p in c.execute("select * from session_plan where course_code = ?", (r["code"],))}
+        rows = []
+        for m in meetings(c, r["code"]):
+            if m.session is None or m.status == "cancelled":
+                continue
+            p = plans.get(m.session)
+            rows.append({"session": m.session, "date": m.day.isoformat(), "start": m.start, "confirmed": m.confirmed,
+                         "held": m.at + timedelta(minutes=CLASS_MINUTES) < now, "title": p["title"] if p else None,
+                         "topics": p["topics"] if p else None, "activity": p["activity"] if p else None,
+                         "deliverable": p["deliverable"] if p else None,
+                         "readings": json.loads(p["readings"]) if p else []})
+        nxt = next((x for x in rows if not x["held"]), None)
+        comps = [f"{k['name']} {k['weight']:g}%" for k in c.execute("select name, weight from component where course_code = ? order by sort", (r["code"],))]
+        out.append({"code": r["code"], "name": catalog.name(c, r["code"]), "faculty": r["faculty"], "half": r["half"],
+                    "outline": dict(src) if src else None, "grading": comps, "next": nxt, "sessions": rows,
+                    "planned": len(plans)})
+    out.sort(key=lambda x: (x["next"] is None, (x["next"] or {}).get("date", ""), (x["next"] or {}).get("start", "")))
+    return {"folder": folder[0] if folder else None, "courses": out, "now": now.strftime("%Y-%m-%dT%H:%M")}

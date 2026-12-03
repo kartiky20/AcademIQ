@@ -376,3 +376,13 @@ details.qc { border-bottom: 1px solid var(--line); padding: 8px 0; } details.qc 
   main > section.grid.g3 { grid-template-columns: 1fr; }
   .wk .num { font-size: 10px; }
 }
+
+/* outlines */
+.ncard .body { display: grid; gap: 4px; }
+.nwhen { color: var(--accent); font-size: 12.5px; margin-top: 6px; }
+.ntitle { font-weight: 600; }
+.nread { font-size: 12.5px; margin-top: 4px; line-height: 1.7; }
+.ol-sum { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; cursor: pointer; }
+table.ol tr.held td { color: var(--muted); }
+table.ol tr.held td b { font-weight: 500; }
+table.ol tr.isnext td { background: var(--accent-soft); }

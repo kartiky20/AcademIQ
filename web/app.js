@@ -10,7 +10,7 @@ const api = async (path, opts = {}) => {
 
 const NAV = [
   ["Today", [["#/", "Command Center"], ["#/agenda", "Class prep & deadlines"], ["#/prereads", "Pre-reads for the day"], ["#/planner", "Study plan"], ["#/priorities", "Study priorities"]]],
-  ["This term", [["#/timetable", "Timetable & grading"], ["#/courses", "My courses"]]],
+  ["This term", [["#/outlines", "Course outlines & sessions"], ["#/timetable", "Timetable & grading"], ["#/courses", "My courses"]]],
   ["Grades", [["#/maximize", "CGPA Maximizer"], ["#/cgpa", "CGPA history"], ["#/calculator", "Marks calculator"], ["#/progress", "Exam readiness"]]],
   ["Learn", [["#/library", "Library & search"], ["#/slides", "Slide notes"], ["#/prep", "Exam preparation"], ["#/tutor", "AI Tutor"]]],
   ["Data", [["#/checks", "Data checks & course names"], ["#/sources", "Sources & audit"]]],
@@ -1079,3 +1079,31 @@ document.addEventListener("change", async (e) => {
   if (t.dataset.dayhours) { await api("/api/plan/day-hours", { method: "PUT", body: JSON.stringify({ day: t.dataset.dayhours, hours: t.value === "" ? null : Number(t.value) }) }); route(); }
 });
 document.addEventListener("submit", (e) => { if (e.target.id === "sform") { e.preventDefault(); runSearch($("#sq").value); } });
+
+// ── Course outlines & session schedule ──────────────────────────────────
+const readTitles = (rs) => rs.filter((r) => r.kind !== "exercise").map((r) => `<span class="tag ${r.kind === "case" ? "calc" : ""}">${esc(KIND[r.kind] || r.kind)}</span> ${esc(r.title)}`).join("<br>");
+views.outlines = async (code) => {
+  const O = await api("/api/outlines");
+  const link = (o) => o ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.subject)}</a>` : '<span class="muted">No outline yet</span>';
+  const nextCards = O.courses.map((x) => { const n = x.next; return `<div class="panel ncard"><div class="body">
+      <div>${cname(x.code)}</div>
+      ${n ? `<div class="nwhen"><b>${esc(relDay(n.date))}</b> · ${esc(n.start)} · Session ${n.session}${n.confirmed ? "" : " (est.)"}</div>
+        <div class="ntitle">${esc(n.title || "Topic not in the outline")}</div>
+        ${n.topics ? `<div class="small muted">${esc(n.topics)}</div>` : ""}
+        <div class="nread">${n.readings.filter((r) => r.kind !== "exercise").length ? readTitles(n.readings) : `<span class="muted small">${esc(n.activity ? "No pre-read · " + n.activity : "No pre-read listed")}</span>`}</div>
+        ${n.deliverable ? `<div class="small due"><b>Due:</b> ${esc(n.deliverable)}</div>` : ""}` : '<div class="muted small">No more sessions this term.</div>'}
+      <div class="src">Outline: ${link(x.outline)}</div></div></div>`; }).join("");
+  const table = (x) => `<details class="panel" id="ol-${esc(x.code.replace(/\W/g, "_"))}" ${code === x.code ? "open" : ""}><summary class="body ol-sum"><div>${cname(x.code)}<div class="small muted">${esc((x.faculty || "").split(";").join(" · "))}</div></div>
+      <div class="small">${x.planned} sessions in the outline · ${link(x.outline)}<div class="muted">${esc(x.grading.join(" · "))}</div></div></summary>
+    <div class="body scroll-x"><table class="ol"><thead><tr><th class="num">S</th><th>Date</th><th>Topic</th><th>Cases &amp; readings</th></tr></thead><tbody>
+    ${x.sessions.map((r) => `<tr class="${r.held ? "held" : ""} ${x.next && r.session === x.next.session ? "isnext" : ""}"><td class="num">${r.session}</td>
+      <td class="nowrap small">${esc(fmtDate(r.date))}<div class="muted">${esc(r.start)}${r.confirmed ? " ✓" : " (est.)"}</div>${x.next && r.session === x.next.session ? '<span class="tag calc">next</span>' : ""}</td>
+      <td><b>${esc(r.title || "—")}</b>${r.topics ? `<div class="small muted">${esc(r.topics)}</div>` : ""}${r.deliverable ? `<div class="small due"><b>Due:</b> ${esc(r.deliverable)}</div>` : ""}</td>
+      <td class="small">${r.readings.filter((q) => q.kind !== "exercise").length ? readTitles(r.readings) : `<span class="muted">${esc(r.activity || "—")}</span>`}</td></tr>`).join("")}
+    </tbody></table><p class="src">Dates are estimated from the timetable (✓ = confirmed by email, Courseweb or you). Visiting-faculty courses use their visit dates.</p></div></details>`;
+  AFTER = code ? () => { const el = document.getElementById(`ol-${code.replace(/\W/g, "_")}`); if (el) el.scrollIntoView({ block: "start" }); } : null;
+  return `<h1>Course outlines &amp; sessions</h1>
+    <p class="sub">Which case or reading is due for which class, and what each next class covers, from this year's course outlines. ${O.folder ? `All outlines: <a href="${esc(O.folder)}" target="_blank" rel="noopener noreferrer">Term VI course outline folder (Google Drive, institute login)</a>.` : ""}</p>
+    <h2 class="sec">Next class in each course</h2><div class="grid g3">${nextCards}</div>
+    <h2 class="sec">Full session plan by course</h2>${O.courses.map(table).join("")}`;
+};

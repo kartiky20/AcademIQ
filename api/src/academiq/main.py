@@ -262,6 +262,14 @@ def prereads(day: str | None = None) -> dict:
         return _prereads(c, d)
 
 
+@app.get("/api/outlines")
+def outlines() -> dict:
+    from academiq.agenda import outlines_view
+
+    with db.tx() as c:
+        return outlines_view(c)
+
+
 @app.get("/api/sessions/{code:path}")
 def sessions(code: str) -> dict:
     """Full session calendar of one course: numbered meetings with plan, readings and brief."""

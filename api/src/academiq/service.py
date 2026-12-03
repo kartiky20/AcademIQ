@@ -458,7 +458,6 @@ def maximize_current(c: sqlite3.Connection) -> dict:
             f"Final CGPA scenarios start from the expected Term V outcome ({g['expected']['cgpa'] if g.get('status') == 'ok' else '—'}), which is itself an estimate until Term V grades are released.",
             "One grade step (e.g. B → B+) is worth 1 grade point × the course's credits ÷ total credits.",
             "Percent-to-grade is not projected: grading is relative and no boundaries are published.",
-            "Product Management weights are last year's (2025-26) until this year's outline arrives.",
             "Whether Product Management and Real Estate count for credit this year (you took both in 2025-26) is unconfirmed.",
-        ],
+        ] + [f"{x['name']}: some weights are estimates until this year's outline arrives." for x in courses if x["estimated"]],
     }

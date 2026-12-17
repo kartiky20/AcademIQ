@@ -438,11 +438,11 @@ def maximize_current(c: sqlite3.Connection) -> dict:
         for k in big:
             if k["isExam"]:
                 action.append(f"{k['name']} ({k['weight']:g}%): start revision early; your exam ranks have been your weakest format")
-            elif re.search(r"participation|games|live", k["name"], re.I):
+            elif re.search(r"participation|games|live", k["name"], re.IGNORECASE):
                 action.append(f"{k['name']} ({k['weight']:g}%): prepare 2 points per class and speak in the first 30 minutes")
-            elif re.search(r"quiz|assignment", k["name"], re.I):
+            elif re.search(r"quiz|assignment", k["name"], re.IGNORECASE):
                 action.append(f"{k['name']} ({k['weight']:g}%): never miss one; read before every class (in-class quizzes are likely)")
-            elif re.search(r"group", k["name"], re.I):
+            elif re.search(r"group", k["name"], re.IGNORECASE):
                 action.append(f"{k['name']} ({k['weight']:g}%): agree the scope with your group early and own one visible part")
             else:
                 action.append(f"{k['name']} ({k['weight']:g}%): start a draft early and rehearse it with feedback before the due date")

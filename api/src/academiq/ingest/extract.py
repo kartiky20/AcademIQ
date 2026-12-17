@@ -55,10 +55,10 @@ def _pptx(path: Path) -> Extracted:
                     for p in sh.text_frame.paragraphs:
                         t = "".join(r.text for r in p.runs).strip()
                         if t:
-                            lines.append(("  " * p.level) + t)
+                            lines.append(("  " * p.level) + t)  # noqa: B023 - walk() runs within this iteration
                 if getattr(sh, "has_table", False) and sh.has_table:
                     for row in sh.table.rows:
-                        lines.append(" | ".join(c.text.strip() for c in row.cells))
+                        lines.append(" | ".join(c.text.strip() for c in row.cells))  # noqa: B023
 
         walk(slide.shapes)
         notes = ""
@@ -76,7 +76,7 @@ def _pdf(path: Path) -> Extracted:
     for i, page in enumerate(r.pages, 1):
         try:
             t = page.extract_text() or ""
-        except Exception as e:  # malformed page: record, don't drop silently
+        except Exception as e:  # noqa: BLE001 - malformed page: record, don't drop silently
             t = ""
             out.warnings.append(f"page {i}: {type(e).__name__}")
         imgs = len(getattr(page, "images", []) or [])

@@ -67,6 +67,11 @@ CHROME=( "mcp__claude-in-chrome__tabs_context_mcp" "mcp__claude-in-chrome__tabs_
 {
   cd "$ROOT"
   if [[ "${1:-}" != "--only-courseweb" ]]; then
+    # pass 0: files shared in the T6 WhatsApp class groups (local, read-only, no AI) so pass 1 can summarise them
+    echo "=== $(date) pass 0: whatsapp"
+    uv run --quiet --directory "$API" python -m academiq.ingest.whatsapp --days 30 \
+      | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["status"], "| new files:", [f["title"]+" (S"+str(f["session"])+")" for f in d["files"]], "| waiting for download in WhatsApp:", len(d["pending_download"]), "| unmatched:", [u["caption"] for u in d["unmatched"]], "| links:", [l["url"] for l in d["links"]])' \
+      || echo "!!! whatsapp pass failed (continuing)"
     echo "=== $(date) pass 1: gmail"
     pass "$INBOX/sync-$DATE.json" 1200 sync_prompt.md --no-chrome --allowedTools "${BASE[@]}" "${GMAIL[@]}" \
       || fail gmail "failed: no bundle written after 2 attempts (see data/logs/sync-$DATE.log)"

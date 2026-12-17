@@ -177,8 +177,19 @@ def context(days: int = 4) -> dict:
                    for b in upcoming(c, days=days)]
         summarised = [f"{r[0]} S{r[1]}: {r[2]}" for r in c.execute(
             "select course_code, session_no, title from reading_summary where created_at > datetime('now', '-30 days')")]
+        # course files already on disk (e.g. cases picked up from the WhatsApp class groups) for the classes coming up
+        from academiq.ingest.register import MATERIALS
+        upcoming_keys = {(k["course"], str(k["session"])) for k in classes if k["session"] is not None}
+        local = []
+        for r in c.execute("select course_code, session, title, kind, source_id from material "
+                           "where status = 'extracted' and session is not null"):
+            if (r["course_code"], str(r["session"])) in upcoming_keys:
+                md = MATERIALS / r["course_code"] / (r["title"] + ".md")
+                if md.exists():
+                    local.append({"course": r["course_code"], "session": r["session"], "title": r["title"],
+                                  "kind": r["kind"], "text_file": str(md), "source": r["source_id"]})
     return {"term": term, "last_gmail_sync": last, "courses": courses, "known_items": items, "upcoming_classes": classes,
-            "summarised_titles": summarised}
+            "summarised_titles": summarised, "local_materials": local}
 
 
 def main() -> None:

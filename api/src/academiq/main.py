@@ -9,8 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from academiq import db
-from academiq import service
+from academiq import db, service
 from academiq.service import course_view, dashboard
 
 WEB = Path(__file__).resolve().parents[3] / "web"

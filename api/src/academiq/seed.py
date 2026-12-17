@@ -61,8 +61,8 @@ COMPONENTS = [
      [("Case component total", 20, None, "pending", "gmail:1a1ee8499e58cf54", None)]),
     ("EC-235", "Team project: white paper + presentation", 30, None, False, "conflict",
      "gmail:1a08f2ed5420f611",
-     "Outline (Jul) says report 20% + presentation 10%; TA email (11 Sep, newer) says 15 + 15 marks. Total 30 either way. "
-     "Absence from sessions 17, 19, 20 deducts 0.5 marks per person per class from the group mark.",
+     ("Outline (Jul) says report 20% + presentation 10%; TA email (11 Sep, newer) says 15 + 15 marks. Total 30 either way. "
+      "Absence from sessions 17, 19, 20 deducts 0.5 marks per person per class from the group mark."),
      [("White paper (submitted 18 Nov)", 15, None, "pending", "gmail:1a08f2ed5420f611", "2026-11-18"),
       ("Team presentation (18/20 Nov)", 15, None, "pending", "gmail:1a08f2ed5420f611", "2026-11-20")]),
     ("EC-235", "End-term (open book)", 50, None, True, "confirmed", "drive:165xeHsmWzx8keL9gWBLA296fErRVWWgo",

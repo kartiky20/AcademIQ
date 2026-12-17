@@ -96,3 +96,13 @@ Upgrade of the existing app, done in place: the same FastAPI + SQLite backend (`
 - **Planner assumptions:** the study day is taken to end at 23:00, and class time counts 75 minutes per session.
 - **Phone layout:** checked in narrow frames on desktop Chrome, not on a real phone.
 - **Session numbers:** still estimated from the timetable until confirmed by email, Courseweb or you ("This class is S2 ✓").
+
+---
+
+## 10 December 2026: WhatsApp class-group sync
+- **New** `api/src/academiq/ingest/whatsapp.py`: reads WhatsApp Desktop's local store **read-only**. It only looks at groups named with the `whatsapp_group_prefix` setting (default `T6:`); personal chats are never opened. PDF/PPT files are matched to a session of the course plan from the caption, copied to `data/materials/<course>/`, extracted and registered with source `whatsapp:<message id>` (kind `manual`). Links are reported. Files not yet downloaded in WhatsApp are listed as waiting.
+- `register.py`: WhatsApp sources are stored as kind `manual`, noted "Course material (WhatsApp class group)".
+- `sync.py --context`: new `local_materials` (extracted files for upcoming sessions, with the `.md` text path).
+- `sync_prompt.md` step 4b: summarise from `local_materials` first.
+- `daily_sync.sh`: pass 0 (WhatsApp, no AI) runs before the Gmail pass.
+- First run: MK-218 Vikatan (S1), Amul (S2), Dropbox (S4). Backup in `data/backup-pre-whatsapp-2026-12-10/`.
